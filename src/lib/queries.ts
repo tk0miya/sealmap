@@ -1,0 +1,510 @@
+import { isBaby, todayJst } from './dates'
+import { prefectureName, regionOf } from './prefectures'
+
+export type Species = {
+  id: number
+  slug: string
+  name_ja: string
+  name_latin: string
+  description: string
+  sort_order: number
+}
+
+export type Facility = {
+  id: number
+  slug: string
+  name: string
+  name_kana: string
+  kind: string
+  prefecture_code: number
+  address: string
+  lat: number | null
+  lng: number | null
+  official_url: string
+  status: string
+  description: string
+  features: string
+  sources: string
+  last_verified_on: string | null
+  updated_at: string
+}
+
+export type Seal = {
+  id: number
+  slug: string
+  name: string
+  name_kana: string
+  species_id: number
+  sex: string
+  birth_date: string | null
+  birth_date_estimated: number
+  birth_origin: string
+  death_date: string | null
+  father_id: number | null
+  mother_id: number | null
+  description: string
+  sources: string
+  last_verified_on: string | null
+  updated_at: string
+}
+
+export type Residence = {
+  id: number
+  seal_id: number
+  facility_id: number
+  start_date: string | null
+  end_date: string | null
+  start_reason: string
+  end_reason: string | null
+}
+
+/** 一覧表示用：個体＋種名＋いまいる施設 */
+export type SealSummary = Seal & {
+  species_name: string
+  species_slug: string
+  facility_slug: string | null
+  facility_name: string | null
+}
+
+const SEAL_SUMMARY_SQL = `
+  SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, f.slug AS facility_slug, f.name AS facility_name
+    FROM seals s
+    JOIN species sp ON sp.id = s.species_id
+    LEFT JOIN residences r ON r.seal_id = s.id AND r.end_date IS NULL
+    LEFT JOIN facilities f ON f.id = r.facility_id`
+
+export async function listSpecies(db: D1Database): Promise<Species[]> {
+  const { results } = await db.prepare('SELECT * FROM species ORDER BY sort_order, id').all<Species>()
+  return results
+}
+
+/** 種ごとの、いま会える施設数と飼育中の頭数 */
+export async function speciesStats(db: D1Database): Promise<Map<number, { facilities: number; seals: number }>> {
+  const { results } = await db
+    .prepare(
+      `SELECT sp.id AS species_id,
+              (SELECT COUNT(*) FROM facility_species fs JOIN facilities f ON f.id = fs.facility_id
+                WHERE fs.species_id = sp.id AND f.status != 'closed') AS facilities,
+              (SELECT COUNT(*) FROM seals s JOIN residences r ON r.seal_id = s.id AND r.end_date IS NULL
+                WHERE s.species_id = sp.id AND s.death_date IS NULL) AS seals
+         FROM species sp`,
+    )
+    .all<{ species_id: number; facilities: number; seals: number }>()
+  return new Map(results.map((r) => [r.species_id, { facilities: r.facilities, seals: r.seals }]))
+}
+
+export async function getSpeciesBySlug(db: D1Database, slug: string): Promise<Species | null> {
+  return db.prepare('SELECT * FROM species WHERE slug = ?').bind(slug).first<Species>()
+}
+
+export async function getFacilityBySlug(db: D1Database, slug: string): Promise<Facility | null> {
+  return db.prepare('SELECT * FROM facilities WHERE slug = ?').bind(slug).first<Facility>()
+}
+
+export async function getSealBySlug(db: D1Database, slug: string): Promise<SealSummary | null> {
+  return db.prepare(`${SEAL_SUMMARY_SQL} WHERE s.slug = ?`).bind(slug).first<SealSummary>()
+}
+
+export async function listFacilities(db: D1Database): Promise<Facility[]> {
+  const { results } = await db.prepare('SELECT * FROM facilities ORDER BY prefecture_code, name_kana, id').all<Facility>()
+  return results
+}
+
+/** 施設ごとの、いま暮らしている個体の集計（地図・一覧用） */
+export type FacilityCard = Facility & {
+  prefecture: string
+  region: string
+  count: number
+  species: { slug: string; name: string }[]
+  baby: boolean
+}
+
+export async function facilityCards(db: D1Database, today = todayJst()): Promise<FacilityCard[]> {
+  const facilities = await listFacilities(db)
+  const { results } = await db
+    .prepare(
+      `SELECT r.facility_id, s.birth_date, s.death_date
+         FROM residences r JOIN seals s ON s.id = r.seal_id
+        WHERE r.end_date IS NULL AND s.death_date IS NULL`,
+    )
+    .all<{ facility_id: number; birth_date: string | null; death_date: string | null }>()
+  const kept = await facilitySpecies(db)
+  return facilities.map((f) => {
+    const rows = results.filter((r) => r.facility_id === f.id)
+    const species = kept.filter((k) => k.facility_id === f.id).map((k) => ({ slug: k.slug, name: k.name_ja }))
+    return {
+      ...f,
+      prefecture: prefectureName(f.prefecture_code),
+      region: regionOf(f.prefecture_code),
+      count: rows.length,
+      species,
+      baby: rows.some((r) => isBaby(r.birth_date, r.death_date, today)),
+    }
+  })
+}
+
+/** 施設が飼育している種（個体の登録とは別に、管理者が登録する） */
+export async function facilitySpecies(
+  db: D1Database,
+  facilityId?: number,
+): Promise<{ facility_id: number; species_id: number; slug: string; name_ja: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT fs.facility_id, sp.id AS species_id, sp.slug, sp.name_ja
+         FROM facility_species fs JOIN species sp ON sp.id = fs.species_id
+        ${facilityId === undefined ? '' : 'WHERE fs.facility_id = ?'}
+        ORDER BY sp.sort_order, sp.id`,
+    )
+    .bind(...(facilityId === undefined ? [] : [facilityId]))
+    .all<{ facility_id: number; species_id: number; slug: string; name_ja: string }>()
+  return results
+}
+
+export type SealFilter = {
+  species?: string
+  sex?: string
+  facility?: string
+  includeDead?: boolean
+  sort?: 'name' | 'young' | 'old'
+}
+
+export async function listSeals(db: D1Database, filter: SealFilter = {}): Promise<SealSummary[]> {
+  const where: string[] = []
+  const binds: unknown[] = []
+  if (filter.species) {
+    where.push('sp.slug = ?')
+    binds.push(filter.species)
+  }
+  if (filter.sex) {
+    where.push('s.sex = ?')
+    binds.push(filter.sex)
+  }
+  if (filter.facility) {
+    where.push('f.slug = ?')
+    binds.push(filter.facility)
+  }
+  if (!filter.includeDead) where.push('s.death_date IS NULL')
+  const order =
+    filter.sort === 'young'
+      ? 's.birth_date IS NULL, s.birth_date DESC'
+      : filter.sort === 'old'
+        ? 's.birth_date IS NULL, s.birth_date ASC'
+        : 's.name_kana, s.name'
+  const sql = `${SEAL_SUMMARY_SQL} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order}, s.id`
+  const { results } = await db.prepare(sql).bind(...binds).all<SealSummary>()
+  return results
+}
+
+/** 施設にいまいる個体（存命） */
+export async function currentSealsAt(db: D1Database, facilityId: number): Promise<SealSummary[]> {
+  const { results } = await db
+    .prepare(`${SEAL_SUMMARY_SQL} WHERE r.facility_id = ? AND s.death_date IS NULL ORDER BY sp.sort_order, s.name_kana`)
+    .bind(facilityId)
+    .all<SealSummary>()
+  return results
+}
+
+/** 施設にかつていた個体（転出した、または在籍中に亡くなった） */
+export async function pastSealsAt(
+  db: D1Database,
+  facilityId: number,
+): Promise<(Seal & { species_name: string; end_date: string | null; end_reason: string | null })[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.*, sp.name_ja AS species_name, r.end_date, r.end_reason
+         FROM residences r JOIN seals s ON s.id = r.seal_id JOIN species sp ON sp.id = s.species_id
+        WHERE r.facility_id = ? AND (r.end_date IS NOT NULL OR s.death_date IS NOT NULL)
+        ORDER BY COALESCE(r.end_date, s.death_date) DESC`,
+    )
+    .bind(facilityId)
+    .all<Seal & { species_name: string; end_date: string | null; end_reason: string | null }>()
+  return results
+}
+
+export async function residencesOf(db: D1Database, sealId: number): Promise<(Residence & { facility_name: string; facility_slug: string })[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT r.*, f.name AS facility_name, f.slug AS facility_slug
+         FROM residences r JOIN facilities f ON f.id = r.facility_id
+        WHERE r.seal_id = ?
+        ORDER BY r.start_date IS NOT NULL, r.start_date, r.id`,
+    )
+    .bind(sealId)
+    .all<Residence & { facility_name: string; facility_slug: string }>()
+  return results
+}
+
+export type Family = {
+  father: SealSummary | null
+  mother: SealSummary | null
+  siblings: SealSummary[]
+  children: SealSummary[]
+  partners: SealSummary[]
+}
+
+/** 家族は親子関係から求める。パートナーは「子の、もう一方の親」 */
+export async function familyOf(db: D1Database, seal: Seal): Promise<Family> {
+  const byId = async (id: number | null) =>
+    id ? db.prepare(`${SEAL_SUMMARY_SQL} WHERE s.id = ?`).bind(id).first<SealSummary>() : null
+  const [father, mother] = await Promise.all([byId(seal.father_id), byId(seal.mother_id)])
+  const siblings = seal.father_id || seal.mother_id
+    ? (
+        await db
+          .prepare(
+            `${SEAL_SUMMARY_SQL}
+              WHERE s.id != ? AND ((? IS NOT NULL AND s.father_id = ?) OR (? IS NOT NULL AND s.mother_id = ?))
+              ORDER BY s.birth_date`,
+          )
+          .bind(seal.id, seal.father_id, seal.father_id, seal.mother_id, seal.mother_id)
+          .all<SealSummary>()
+      ).results
+    : []
+  const children = (
+    await db
+      .prepare(`${SEAL_SUMMARY_SQL} WHERE s.father_id = ? OR s.mother_id = ? ORDER BY s.birth_date`)
+      .bind(seal.id, seal.id)
+      .all<SealSummary>()
+  ).results
+  const partnerIds = [
+    ...new Set(
+      children
+        .map((ch) => (ch.father_id === seal.id ? ch.mother_id : ch.father_id))
+        .filter((id): id is number => id !== null),
+    ),
+  ]
+  const partners = (await Promise.all(partnerIds.map(byId))).filter((p): p is SealSummary => p !== null)
+  return { father, mother, siblings, children, partners }
+}
+
+/** 最近更新されたページ（編集履歴は持たないため updated_at の新しい順） */
+export async function recentlyUpdated(
+  db: D1Database,
+  limit = 8,
+): Promise<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; updated_at: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM (
+         SELECT 'facility' AS kind, slug, name, '' AS sub, updated_at FROM facilities
+         UNION ALL
+         SELECT 'seal' AS kind, s.slug, s.name, sp.name_ja AS sub, s.updated_at
+           FROM seals s JOIN species sp ON sp.id = s.species_id
+       ) ORDER BY updated_at DESC LIMIT ?`,
+    )
+    .bind(limit)
+    .all<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; updated_at: string }>()
+  return results
+}
+
+/** 今日が誕生日の個体（生年月日が日まで分かっている存命の個体） */
+export async function birthdaysOn(db: D1Database, today = todayJst()): Promise<SealSummary[]> {
+  const { results } = await db
+    .prepare(
+      `${SEAL_SUMMARY_SQL}
+        WHERE s.death_date IS NULL AND length(s.birth_date) = 10 AND substr(s.birth_date, 6, 5) = ?
+        ORDER BY s.name_kana`,
+    )
+    .bind(today.slice(5))
+    .all<SealSummary>()
+  return results
+}
+
+/** 検索用の索引。施設と個体だけを対象にブラウザで絞り込む */
+export async function searchIndex(db: D1Database): Promise<{ t: 'f' | 's'; slug: string; name: string; kana: string; sub: string }[]> {
+  const facilities = await listFacilities(db)
+  const seals = await listSeals(db, { includeDead: true })
+  return [
+    ...facilities.map((f) => ({ t: 'f' as const, slug: f.slug, name: f.name, kana: f.name_kana, sub: prefectureName(f.prefecture_code) })),
+    ...seals.map((s) => ({
+      t: 's' as const,
+      slug: s.slug,
+      name: s.name,
+      kana: s.name_kana,
+      sub: [s.species_name, s.death_date ? '永眠' : s.facility_name ?? ''].filter(Boolean).join(' ・ '),
+    })),
+  ]
+}
+
+// ---- ユーザーごとのデータ ----
+
+export type Visit = {
+  id: number
+  user_id: number
+  facility_id: number
+  visited_on: string
+  memo: string
+  public_comment: string
+  comment_status: string
+  facility_name: string
+  facility_slug: string
+  nth: number
+}
+
+/** 訪問記録。nth は「その施設への何回目の訪問か」 */
+export async function visitsOf(db: D1Database, userId: number, limit?: number): Promise<Visit[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT v.*, f.name AS facility_name, f.slug AS facility_slug,
+              ROW_NUMBER() OVER (PARTITION BY v.facility_id ORDER BY v.visited_on, v.id) AS nth
+         FROM visits v JOIN facilities f ON f.id = v.facility_id
+        WHERE v.user_id = ?
+        ORDER BY v.visited_on DESC, v.id DESC
+        ${limit ? 'LIMIT ' + Number(limit) : ''}`,
+    )
+    .bind(userId)
+    .all<Visit>()
+  return results
+}
+
+export async function getVisit(db: D1Database, id: number): Promise<{ id: number; user_id: number; facility_id: number; visited_on: string } | null> {
+  return db.prepare('SELECT id, user_id, facility_id, visited_on FROM visits WHERE id = ?').bind(id).first()
+}
+
+/** 施設ごとの訪問回数（全国制覇マップ用） */
+export async function visitCountsOf(db: D1Database, userId: number): Promise<Map<number, number>> {
+  const { results } = await db
+    .prepare('SELECT facility_id, COUNT(*) AS n FROM visits WHERE user_id = ? GROUP BY facility_id')
+    .bind(userId)
+    .all<{ facility_id: number; n: number }>()
+  return new Map(results.map((r) => [r.facility_id, r.n]))
+}
+
+/**
+ * アザラシ図鑑：訪問した日に、その施設に在籍していた存命の個体の種。
+ * 在籍履歴と訪問日から求めるので、あとで個体が移動しても過去の集計は変わらない。
+ */
+export async function metSpeciesOf(db: D1Database, userId: number): Promise<Map<number, number>> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.species_id, COUNT(DISTINCT v.facility_id) AS facilities
+         FROM visits v
+         JOIN residences r ON r.facility_id = v.facility_id
+           AND (r.start_date IS NULL OR substr(v.visited_on, 1, length(r.start_date)) >= r.start_date)
+           AND (r.end_date IS NULL OR substr(v.visited_on, 1, length(r.end_date)) <= r.end_date)
+         JOIN seals s ON s.id = r.seal_id
+           AND (s.death_date IS NULL OR substr(v.visited_on, 1, length(s.death_date)) <= s.death_date)
+        WHERE v.user_id = ?
+        GROUP BY s.species_id`,
+    )
+    .bind(userId)
+    .all<{ species_id: number; facilities: number }>()
+  return new Map(results.map((r) => [r.species_id, r.facilities]))
+}
+
+export type VisitReport = {
+  id: number
+  public_comment: string
+  visited_on: string
+  display_name: string
+  nth: number
+}
+
+/** 施設ページの訪問レポート（公開された感想） */
+export async function visitReportsAt(db: D1Database, facilityId: number, limit = 20): Promise<VisitReport[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM (
+         SELECT v.id, v.public_comment, v.comment_status, v.visited_on, u.display_name,
+                ROW_NUMBER() OVER (PARTITION BY v.user_id ORDER BY v.visited_on, v.id) AS nth
+           FROM visits v JOIN users u ON u.id = v.user_id
+          WHERE v.facility_id = ? AND u.banned_at IS NULL
+       ) WHERE public_comment != '' AND comment_status = 'published'
+       ORDER BY visited_on DESC, id DESC LIMIT ?`,
+    )
+    .bind(facilityId, limit)
+    .all<VisitReport>()
+  return results
+}
+
+export type PhotoView = {
+  id: string
+  visit_id: number
+  status: string
+  hidden_reason: string
+  created_at: string
+  display_name: string
+  user_id: number
+  facility_name: string
+  facility_slug: string
+  visited_on: string
+}
+
+const PHOTO_SQL = `
+  SELECT p.*, u.display_name, f.name AS facility_name, f.slug AS facility_slug, v.visited_on
+    FROM photos p
+    JOIN users u ON u.id = p.user_id
+    JOIN visits v ON v.id = p.visit_id
+    JOIN facilities f ON f.id = v.facility_id`
+
+export async function photosAtFacility(db: D1Database, facilityId: number, limit = 24): Promise<PhotoView[]> {
+  const { results } = await db
+    .prepare(`${PHOTO_SQL} WHERE v.facility_id = ? AND p.status = 'published' AND u.banned_at IS NULL ORDER BY p.created_at DESC LIMIT ?`)
+    .bind(facilityId, limit)
+    .all<PhotoView>()
+  return results
+}
+
+export async function photosOfSeal(db: D1Database, sealId: number, limit = 24): Promise<PhotoView[]> {
+  const { results } = await db
+    .prepare(
+      `${PHOTO_SQL} JOIN photo_seals ps ON ps.photo_id = p.id
+        WHERE ps.seal_id = ? AND p.status = 'published' AND u.banned_at IS NULL ORDER BY p.created_at DESC LIMIT ?`,
+    )
+    .bind(sealId, limit)
+    .all<PhotoView>()
+  return results
+}
+
+export async function photosOfUser(db: D1Database, userId: number): Promise<PhotoView[]> {
+  const { results } = await db.prepare(`${PHOTO_SQL} WHERE p.user_id = ? ORDER BY p.created_at DESC`).bind(userId).all<PhotoView>()
+  return results
+}
+
+export type SealCommentView = {
+  id: number
+  user_id: number
+  body: string
+  status: string
+  created_at: string
+  display_name: string
+  visited_on: string | null
+}
+
+export async function sealCommentsOf(db: D1Database, sealId: number): Promise<SealCommentView[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT c.id, c.user_id, c.body, c.status, c.created_at, u.display_name, v.visited_on
+         FROM seal_comments c
+         JOIN users u ON u.id = c.user_id
+         LEFT JOIN visits v ON v.id = c.visit_id
+        WHERE c.seal_id = ? AND c.status = 'published' AND u.banned_at IS NULL
+        ORDER BY c.created_at DESC, c.id DESC`,
+    )
+    .bind(sealId)
+    .all<SealCommentView>()
+  return results
+}
+
+export async function isFavoriteSeal(db: D1Database, userId: number, sealId: number): Promise<boolean> {
+  return !!(await db.prepare('SELECT 1 AS x FROM seal_favorites WHERE user_id = ? AND seal_id = ?').bind(userId, sealId).first('x'))
+}
+
+export async function isFavoriteFacility(db: D1Database, userId: number, facilityId: number): Promise<boolean> {
+  return !!(await db.prepare('SELECT 1 AS x FROM facility_favorites WHERE user_id = ? AND facility_id = ?').bind(userId, facilityId).first('x'))
+}
+
+export async function favoriteSealsOf(db: D1Database, userId: number): Promise<SealSummary[]> {
+  const { results } = await db
+    .prepare(`${SEAL_SUMMARY_SQL} JOIN seal_favorites fav ON fav.seal_id = s.id WHERE fav.user_id = ? ORDER BY fav.created_at`)
+    .bind(userId)
+    .all<SealSummary>()
+  return results
+}
+
+export async function favoriteFacilitiesOf(db: D1Database, userId: number): Promise<FacilityCard[]> {
+  const ids = new Set(
+    (await db.prepare('SELECT facility_id FROM facility_favorites WHERE user_id = ?').bind(userId).all<{ facility_id: number }>()).results.map(
+      (r) => r.facility_id,
+    ),
+  )
+  return (await facilityCards(db)).filter((f) => ids.has(f.id))
+}
