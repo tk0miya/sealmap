@@ -158,10 +158,17 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .map.wide { max-height: 560px; }
 .map-info-title { align-self: center; font-weight: 700; font-size: 16px; }
 .map-info-body { font-size: 14px; }
-.pin { width: 18px; box-sizing: border-box; height: 18px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); background: var(--accent); }
-.pin.baby { background: var(--warm); }
-.pin.count { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 700; background: var(--warm); }
-.pin.none { background: #fff; border: 2px solid #8fa3ae; }
+.pin-dot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; background: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transform: translateY(50%); }
+.pin-dot svg { width: 18px; height: 18px; }
+/* 下の尖りの先が地点を指す（マーカーは下端中央が地点になる） */
+.pin-face { position: relative; width: 42px; height: 42px; box-sizing: border-box; margin-bottom: 9px; border-radius: 50%; border: 3px solid var(--accent); background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3); }
+.pin-face::after { content: ''; position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 0; border-top: 10px solid var(--accent); }
+.pin-face img { display: block; width: 34px; height: 34px; margin: 1px; }
+.pin-face.unvisited { border-color: #9aa9b2; }
+.pin-face.unvisited::after { border-top-color: #9aa9b2; }
+.pin-face.unvisited img { filter: grayscale(1); opacity: 0.5; }
+.pin-badge { position: absolute; top: -7px; right: -11px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; border: 2px solid #fff; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+.pin-badge.warm { background: var(--warm); }
 
 /* photos */
 .photo-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
