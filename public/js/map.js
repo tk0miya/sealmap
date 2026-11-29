@@ -14,7 +14,6 @@
   }
 
   const JAPAN = { south: 30.5, west: 128.5, north: 45.6, east: 146.0 }
-  const escapeHtml = (s) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
   // 個体の登録が済んでいない施設（0頭）は頭数を出さない（src/views/components.tsx と同じ）
   const sealCountLabel = (count) => (count > 0 ? `登録されている個体 ${count} 頭` : '')
   const pinEl = (cls, text = '') => {
@@ -72,10 +71,19 @@
     const { AdvancedMarkerElement } = await google.maps.importLibrary('marker')
     const info = new InfoWindow()
 
-    const addMarker = (map, f, content, html) => {
+    // 吹き出しは施設名（リンク）を見出し欄に置き、本文には補足の 1 行だけを出す
+    const addMarker = (map, f, content, text) => {
       const marker = new AdvancedMarkerElement({ map, position: { lat: f.lat, lng: f.lng }, content, title: f.name })
       marker.addListener('click', () => {
-        info.setContent(html)
+        const title = document.createElement('a')
+        title.className = 'map-info-title'
+        title.href = '/facilities/' + f.slug
+        title.textContent = f.name
+        const body = document.createElement('div')
+        body.className = 'map-info-body'
+        body.textContent = text
+        info.setHeaderContent(title)
+        info.setContent(body)
         info.open({ map, anchor: marker })
       })
       return marker
@@ -110,7 +118,7 @@
             map,
             f,
             n ? pinEl('count', String(n)) : pinEl('none'),
-            `<a href="/facilities/${f.slug}">${escapeHtml(f.name)}</a><br>${n ? n + '回訪問' : 'まだ行っていません'}`,
+            n ? n + '回訪問' : 'まだ行っていません',
           )
         }
         continue
@@ -129,7 +137,7 @@
         )
         for (const m of markers) m.map = null
         markers = hit.map((f) =>
-          addMarker(map, f, pinEl(f.baby ? 'baby' : ''), `<a href="/facilities/${f.slug}">${escapeHtml(f.name)}</a><br>${escapeHtml([f.prefecture, sealCountLabel(f.count)].filter(Boolean).join(' ・ '))}`),
+          addMarker(map, f, pinEl(f.baby ? 'baby' : ''), [f.prefecture, sealCountLabel(f.count)].filter(Boolean).join(' ・ ')),
         )
         if (!root) return
         root.querySelector('[data-result-count]').textContent = `${hit.length} 施設が見つかりました`
