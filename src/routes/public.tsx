@@ -211,9 +211,9 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           <h2 style="font-size:17px">基本情報</h2>
           <dl class="facts">
             <dt>住所</dt><dd>{f.address || '—'}</dd>
-            {f.official_url && (<><dt>公式サイト</dt><dd><a href={f.official_url} rel="noopener">{hostOf(f.official_url)}</a></dd></>)}
             {f.features && (<><dt>展示</dt><dd>{f.features}</dd></>)}
           </dl>
+          {f.official_url && <a class="btn plain" href={f.official_url} target="_blank" rel="noopener">公式サイトを見る ↗</a>}
           {f.lat !== null && f.lng !== null && <div class="map" data-map="point" data-lat={String(f.lat)} data-lng={String(f.lng)}></div>}
           {user ? (
             <div class="stack" style="border-top:1px solid var(--line);padding-top:14px">
@@ -659,14 +659,6 @@ publicRoutes.get('/photos/:id/:size{full|thumb}', async (c) => {
     },
   })
 })
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
 
 export function photoKey(id: string, size: 'full' | 'thumb'): string {
   return `photos/${id}/${size}.jpg`

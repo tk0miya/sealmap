@@ -84,9 +84,9 @@ main { max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px; display: flex
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li { padding: 12px 0; border-top: 1px solid var(--line); }
 .list > li:first-child { border-top: 0; }
-dl.facts { margin: 0; display: grid; grid-template-columns: 7em 1fr; gap: 10px 12px; font-size: 15px; }
+dl.facts { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 12px; font-size: 15px; }
 dl.facts dt { color: var(--muted); }
-dl.facts dd { margin: 0; white-space: pre-line; }
+dl.facts dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .empty { padding: 20px; border: 1px dashed var(--border-2); border-radius: 14px; color: var(--muted); background: var(--surface); }
 .notice { padding: 12px 16px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); }
 .notice.error { background: #fcebea; color: #8a2a22; }
