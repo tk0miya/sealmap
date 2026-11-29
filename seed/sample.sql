@@ -52,3 +52,10 @@ INSERT INTO residences (seal_id, facility_id, start_date, end_date, start_reason
   (14, 5, NULL, NULL, 'other', NULL),
   (15, 4, NULL, NULL, 'other', NULL),
   (16, 7, NULL, NULL, 'other', NULL);
+
+-- 個体ごとの最新の在籍履歴に印を付ける
+UPDATE residences SET is_latest = 1
+ WHERE id IN (
+   SELECT (SELECT r2.id FROM residences r2 WHERE r2.seal_id = s.id
+            ORDER BY r2.end_date IS NULL DESC, r2.end_date DESC, r2.start_date DESC, r2.id DESC LIMIT 1)
+     FROM seals s);

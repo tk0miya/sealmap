@@ -35,6 +35,13 @@ export async function seed() {
               (4, 2, '2021-05-01', NULL, 'birth', NULL),
               (5, 3, NULL, NULL, 'other', NULL)`,
     ),
+    db.prepare(
+      `UPDATE residences SET is_latest = 1
+        WHERE id IN (
+          SELECT (SELECT r2.id FROM residences r2 WHERE r2.seal_id = s.id
+                   ORDER BY r2.end_date IS NULL DESC, r2.end_date DESC, r2.start_date DESC, r2.id DESC LIMIT 1)
+            FROM seals s);`,
+    ),
   ])
 }
 

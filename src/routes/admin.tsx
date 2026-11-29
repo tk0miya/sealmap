@@ -504,6 +504,7 @@ async function readResidence(c: Context<AppEnv>, form: Form, sealId: number, sel
 
 async function touchSeal(db: D1Database, sealId: number) {
   await db.batch([
+    ...q.refreshLatestResidence(db, sealId),
     db.prepare(`UPDATE seals SET updated_at = datetime('now') WHERE id = ?`).bind(sealId),
     // いま暮らしている個体の種は、その施設で飼育している種として登録しておく
     db.prepare(

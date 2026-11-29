@@ -1,25 +1,40 @@
 import { ageLabel, isBaby, todayJst, yearMonthLabel } from '../lib/dates'
-import { SEX_MARK } from '../lib/labels'
+import { SEX } from '../lib/labels'
 import type { FacilityCard as FacilityCardData, PhotoView, SealSummary } from '../lib/queries'
 
-export function SealCard({ seal, today = todayJst() }: { seal: SealSummary; today?: string }) {
+/** 種アイコンの画像がある種（public/img/species/<slug>.svg）。管理画面で追加した種は既定のアイコンになる */
+const SPECIES_ICONS = new Set(['spotted-seal', 'harbor-seal', 'ringed-seal', 'bearded-seal', 'baikal-seal', 'grey-seal'])
+
+export function speciesIconUrl(slug: string): string {
+  return `/img/species/${SPECIES_ICONS.has(slug) ? slug : 'default'}.svg`
+}
+
+/** photo は表示する写真の URL。写真がない個体は、写真の代わりに種のアイコンを大きく表示する */
+export function SealCard({ seal, photo, today = todayJst() }: { seal: SealSummary; photo?: string; today?: string }) {
   const baby = isBaby(seal.birth_date, seal.death_date, today)
+  const icon = speciesIconUrl(seal.species_slug)
   return (
-    <a href={`/seals/${seal.slug}`} class="seal-card">
-      <span class="pic">
-        写真
-        {baby && <span class="tag warm">赤ちゃん</span>}
-        {seal.death_date && <span class="tag gray">永眠</span>}
-      </span>
-      <span class="body" style="display:flex;flex-direction:column">
-        <span>
-          <span class="name">{seal.name}</span>{' '}
-          <span class="small muted">
-            {SEX_MARK[seal.sex]} {ageLabel(seal.birth_date, !!seal.birth_date_estimated, seal.death_date, today)}
-          </span>
+    <a href={`/seals/${seal.slug}`} class={`seal-card sex-${seal.sex}${seal.death_date ? ' dead' : ''}`}>
+      {baby && <span class="ribbon">赤ちゃん</span>}
+      <span class="top">
+        <span class="pic-wrap">
+          {photo ? (
+            <>
+              <span class="pic"><img src={photo} alt="" loading="lazy" /></span>
+              <img class="species-icon" src={icon} alt={seal.species_name} title={seal.species_name} width={40} height={40} />
+            </>
+          ) : (
+            <span class="pic no-photo"><img src={icon} alt={seal.species_name} title={seal.species_name} width={112} height={112} /></span>
+          )}
         </span>
-        <span class="small" style="color:var(--accent-ink)">{seal.species_name}</span>
-        <span class="small muted">{seal.death_date ? '永眠' : seal.facility_name ?? '所在不明'}</span>
+      </span>
+      <span class="body">
+        <span>
+          <span class="name">{seal.name}</span>
+          <span class="visually-hidden">（{seal.death_date ? '永眠' : SEX[seal.sex]}）</span>
+        </span>
+        <span class="small muted">{ageLabel(seal.birth_date, !!seal.birth_date_estimated, seal.death_date, today)}</span>
+        <span class="small muted">{seal.facility_name ?? '所在不明'}</span>
       </span>
     </a>
   )
