@@ -213,7 +213,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
             <dt>住所</dt><dd>{f.address || '—'}</dd>
             {f.features && (<><dt>展示</dt><dd>{f.features}</dd></>)}
           </dl>
-          {f.official_url && <p style="margin:0"><a href={f.official_url} rel="noopener">公式サイト</a></p>}
+          {f.official_url && <a class="btn plain" href={f.official_url} target="_blank" rel="noopener">公式サイトを見る ↗</a>}
           {f.lat !== null && f.lng !== null && <div class="map" data-map="point" data-lat={String(f.lat)} data-lng={String(f.lng)}></div>}
           {user ? (
             <div class="stack" style="border-top:1px solid var(--line);padding-top:14px">
