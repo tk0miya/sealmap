@@ -253,6 +253,11 @@ publicRoutes.get('/facilities/:slug', async (c) => {
             ))}
           </div>
         )}
+        {f.status !== 'closed' && (
+          <p class="small muted" style="margin:0">
+            掲載されていない子がいたら <a href={`/facilities/${f.slug}/proposals/new`}>登録を提案</a> してください。
+          </p>
+        )}
       </section>
 
       <section class="card" aria-labelledby="photo-h">
