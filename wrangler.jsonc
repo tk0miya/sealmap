@@ -3,12 +3,14 @@
   "name": "sealmap",
   "main": "src/index.tsx",
   "compatibility_date": "2026-11-01",
+  "routes": [{ "pattern": "sealmap.monochrome.jp", "custom_domain": true }],
+  "workers_dev": false,
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "sealmap",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "1cbda8eb-8006-4036-95ab-52f4a5036ed3",
       "migrations_dir": "migrations"
     }
   ],

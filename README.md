@@ -22,9 +22,9 @@ npm run dev
 npm run db:seed:facilities:local
 ```
 
-Google Maps の API キーは、Google Cloud で Maps JavaScript API を有効にして発行し、HTTP リファラーを `http://localhost:8787/*` と本番のドメインに制限する。マップ ID（高度なマーカー用）も作成して `GOOGLE_MAPS_MAP_ID` に設定する。キーが未設定でも、地図以外の機能は動く。
+Google Maps の API キーは、Google Cloud で Maps JavaScript API を有効にして発行し、HTTP リファラーを `http://localhost:8787/*` と `https://sealmap.monochrome.jp/*` に制限する。マップ ID（高度なマーカー用）も作成して `GOOGLE_MAPS_MAP_ID` に設定する。キーが未設定でも、地図以外の機能は動く。
 
-Google OAuth のリダイレクト URI には `http://localhost:8787/auth/callback` と、本番の `https://<ドメイン>/auth/callback` を登録する。
+Google OAuth のリダイレクト URI には `http://localhost:8787/auth/callback` と、本番の `https://sealmap.monochrome.jp/auth/callback` を登録する。
 
 ## テスト
 
@@ -52,7 +52,7 @@ npm run typecheck
    npx wrangler secret put GOOGLE_MAPS_MAP_ID
    ```
 
-3. マイグレーションを適用してデプロイする
+3. マイグレーションを適用してデプロイする。`sealmap.monochrome.jp` の DNS レコードと証明書は、デプロイ時に Cloudflare が自動で作る（同じホスト名の DNS レコードが既にあると失敗するので、先に消しておく）
 
    ```bash
    npm run db:migrate:remote
