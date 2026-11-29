@@ -49,10 +49,12 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = c.get('user')
-  if (!user) return c.redirect(`/auth/login?next=${encodeURIComponent(new URL(c.req.url).pathname)}`)
-  // 表示名を決めるまでは他の機能を使わせない
-  if (!user.displayName && !new URL(c.req.url).pathname.startsWith('/me/profile')) {
-    return c.redirect('/me/profile')
+  const url = new URL(c.req.url)
+  const here = url.pathname + url.search
+  if (!user) return c.redirect(`/auth/login?next=${encodeURIComponent(here)}`)
+  // 表示名を決めるまでは他の機能を使わせない。決めたら、しようとしていた操作に戻す
+  if (!user.displayName && !url.pathname.startsWith('/me/profile')) {
+    return c.redirect(profileSetupUrl(here))
   }
   await next()
 }
@@ -133,7 +135,10 @@ export async function finishLogin(c: Context<AppEnv>): Promise<Response> {
   const banned = await c.env.DB.prepare('SELECT banned_at FROM users WHERE id = ?').bind(userId).first<string>('banned_at')
   if (banned) return c.text('このアカウントは利用停止中です', 403)
   await startSession(c, userId)
-  return c.redirect(safeNext(nextEnc ? decodeURIComponent(nextEnc) : '/me'))
+  const next = safeNext(nextEnc ? decodeURIComponent(nextEnc) : '/me')
+  // 初めてログインした人は、表示名を決めてから元のページへ戻る
+  const displayName = await c.env.DB.prepare('SELECT display_name FROM users WHERE id = ?').bind(userId).first<string | null>('display_name')
+  return c.redirect(displayName ? next : profileSetupUrl(next))
 }
 
 /** メールアドレスは保存しない。管理者かどうかの判定にだけ使う */
@@ -175,6 +180,10 @@ export async function logout(c: Context<AppEnv>): Promise<void> {
 export function safeNext(next: string | undefined): string {
   if (!next || !next.startsWith('/') || next.startsWith('//')) return '/me'
   return next
+}
+
+function profileSetupUrl(next: string): string {
+  return next === '/me' ? '/me/profile' : `/me/profile?next=${encodeURIComponent(next)}`
 }
 
 export function currentUser(c: Context<AppEnv>): CurrentUser {

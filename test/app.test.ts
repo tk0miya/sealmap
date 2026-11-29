@@ -118,6 +118,25 @@ describe('ログインと権限', () => {
     expect((await get('/me', cookie)).status).toBe(200)
   })
 
+  it('表示名を決めたら、しようとしていた操作に戻る', async () => {
+    const { cookie } = await login({ displayName: null })
+    const res = await get('/me/visits/new?facility=ryuhyo', cookie)
+    expect(res.headers.get('location')).toBe('/me/profile?next=%2Fme%2Fvisits%2Fnew%3Ffacility%3Dryuhyo')
+    expect(await (await get('/me/profile?next=%2Fme%2Fvisits%2Fnew%3Ffacility%3Dryuhyo', cookie)).text()).toContain('name="next" value="/me/visits/new?facility=ryuhyo"')
+    const saved = await post('/me/profile', { display_name: 'しろくま', next: '/me/visits/new?facility=ryuhyo' }, cookie)
+    expect(saved.headers.get('location')).toBe('/me/visits/new?facility=ryuhyo')
+  })
+
+  it('ログインしていない人にも推しや投稿のボタンを見せ、押すとログイン / 新規登録へ進む', async () => {
+    const seal = await (await get('/seals/mizore')).text()
+    expect(seal).toContain('ログイン / 新規登録')
+    expect(seal).toContain('href="/auth/login?next=%2Fseals%2Fmizore"')
+    expect(seal).toContain('href="/auth/login?next=%2Fme%2Fphotos%2Fnew%3Fseal%3Dmizore"')
+    const facility = await (await get('/facilities/ryuhyo')).text()
+    expect(facility).toContain('推し施設に登録')
+    expect(facility).toContain('href="/auth/login?next=%2Fme%2Fvisits%2Fnew%3Ffacility%3Dryuhyo"')
+  })
+
   it('管理画面は管理者だけが使える', async () => {
     const user = await login()
     expect((await get('/admin/seals', user.cookie)).status).toBe(403)

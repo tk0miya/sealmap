@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../env'
-import { currentUser, logout, requireUser } from '../lib/auth'
+import { currentUser, logout, requireUser, safeNext } from '../lib/auth'
 import { formatPartialDate, todayJst } from '../lib/dates'
 import { stripJpegMetadata } from '../lib/exif'
 import { FormError, fullDate, optionalInt, text } from '../lib/form'
@@ -218,6 +218,7 @@ function VisitList({ visits }: { visits: q.Visit[] }) {
 
 meRoutes.get('/me/profile', (c) => {
   const user = currentUser(c)
+  const next = c.req.query('next')
   return c.html(
     <Layout title="プロフィール設定" user={user} nav="me">
       <h1>プロフィール設定</h1>
@@ -227,6 +228,7 @@ meRoutes.get('/me/profile', (c) => {
           <input type="text" name="display_name" value={user.displayName ?? ''} required maxlength={30} />
           <span class="hint">写真・感想・コメントに表示されます（30文字以内）</span>
         </label>
+        {next && <input type="hidden" name="next" value={next} />}
         <div><button class="btn" type="submit">保存</button></div>
       </form>
       {user.displayName && (
@@ -251,7 +253,7 @@ meRoutes.post('/me/profile', async (c) => {
     if (e instanceof FormError) return c.text(e.message, 400)
     throw e
   }
-  return c.redirect('/me')
+  return c.redirect(safeNext(typeof form.next === 'string' ? form.next : undefined))
 })
 
 meRoutes.post('/me/delete', async (c) => {
