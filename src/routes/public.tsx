@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, FacilityCard, FavoriteButton, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, FacilityCard, FavoriteButton, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -203,7 +203,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           </div>
           <div class="head-row" style="align-items:center">
             <h1>{f.name}</h1>
-            {user && <FavoriteButton action={`/favorites/facilities/${f.id}`} on={favorite} label="推し施設" />}
+            <FavoriteButton action={`/favorites/facilities/${f.id}`} on={favorite} label="推し施設" loginNext={user ? undefined : `/facilities/${f.slug}`} />
           </div>
           {f.description && <p style="margin:0;white-space:pre-line">{f.description}</p>}
         </section>
@@ -228,7 +228,11 @@ publicRoutes.get('/facilities/:slug', async (c) => {
               <a class="btn secondary" href={`/me/photos/new?facility=${f.slug}`}>この施設の写真を投稿</a>
             </div>
           ) : (
-            <a class="btn secondary" href={`/auth/login?next=/facilities/${f.slug}`}>ログインして訪問を記録</a>
+            <div class="stack" style="border-top:1px solid var(--line);padding-top:14px">
+              <a class="btn warm" href={loginHref(`/me/visits/new?facility=${f.slug}`)}>訪問を記録</a>
+              <a class="btn secondary" href={loginHref(`/me/photos/new?facility=${f.slug}`)}>この施設の写真を投稿</a>
+              <LoginNote next={`/facilities/${f.slug}`} can="推し施設の登録・訪問の記録・写真の投稿ができます" />
+            </div>
           )}
         </aside>
       </div>
@@ -254,7 +258,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
       <section class="card" aria-labelledby="rep-h">
         <div class="head-row">
           <h2 id="rep-h">訪問レポート <span class="small muted">{reports.length} 件</span></h2>
-          {user && <a class="btn warm small" href={`/me/visits/new?facility=${f.slug}`}>行った記録と感想を書く</a>}
+          <a class="btn warm small" href={user ? `/me/visits/new?facility=${f.slug}` : loginHref(`/me/visits/new?facility=${f.slug}`)}>行った記録と感想を書く</a>
         </div>
         <p class="small muted" style="margin:0">この施設を訪問した人の感想です。訪問記録に感想を書くと、ここに掲載されます。</p>
         {reports.map((r) => (
@@ -391,7 +395,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
       <div class="row">
         <section class="side stack" style="flex-basis:360px">
           <PhotoGrid photos={photos.slice(0, 6)} />
-          {user && <a class="btn secondary" href={`/me/photos/new?seal=${seal.slug}`}>写真を投稿</a>}
+          <a class="btn secondary" href={user ? `/me/photos/new?seal=${seal.slug}` : loginHref(`/me/photos/new?seal=${seal.slug}`)}>写真を投稿</a>
         </section>
         <section class="main stack">
           <div class="tags">
@@ -414,7 +418,8 @@ publicRoutes.get('/seals/:slug', async (c) => {
             <dt>生まれ</dt><dd>{birthPlace ? <a href={`/facilities/${birthPlace.facility_slug}`}>{birthPlace.facility_name}</a> : BIRTH_ORIGIN[seal.birth_origin]}</dd>
           </dl>
           {seal.description && <p style="margin:0;white-space:pre-line">{seal.description}</p>}
-          {user && <div><FavoriteButton action={`/favorites/seals/${seal.id}`} on={favorite} label="推し" /></div>}
+          <div><FavoriteButton action={`/favorites/seals/${seal.id}`} on={favorite} label="推し" loginNext={user ? undefined : `/seals/${seal.slug}`} /></div>
+          {!user && <LoginNote next={`/seals/${seal.slug}`} can="推しの登録・写真の投稿・コメントができます" />}
         </section>
       </div>
 
@@ -490,7 +495,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
             <span class="small muted">投稿は即時に公開されます。ルールに合わない投稿は管理者が非表示にすることがあります。</span>
           </form>
         ) : (
-          <p class="muted"><a href={`/auth/login?next=/seals/${seal.slug}`}>ログイン</a>するとコメントできます。</p>
+          <p class="muted"><a href={loginHref(`/seals/${seal.slug}#cm-h`)}>{LOGIN_LABEL}</a>するとコメントできます。</p>
         )}
         {comments.map((cm) => (
           <article class="comment">

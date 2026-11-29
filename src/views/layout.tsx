@@ -1,5 +1,6 @@
 import type { Child } from 'hono/jsx'
 import type { CurrentUser } from '../env'
+import { LOGIN_LABEL } from './components'
 
 export type NavKey = 'map' | 'facilities' | 'seals' | 'species' | 'me' | null
 
@@ -55,7 +56,7 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
               </a>
             ) : (
               <a href="/auth/login" class="account">
-                Google でログイン
+                {LOGIN_LABEL}
               </a>
             )}
           </div>

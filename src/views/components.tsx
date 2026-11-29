@@ -89,7 +89,27 @@ export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
   )
 }
 
-export function FavoriteButton({ action, on, label }: { action: string; on: boolean; label: string }) {
+/** Google アカウントだけで入るため、ログインと新規登録は同じ入口になる。初めての人にも自分向けだと分かる文言にする */
+export const LOGIN_LABEL = 'ログイン / 新規登録'
+
+export function loginHref(next: string): string {
+  return `/auth/login?next=${encodeURIComponent(next)}`
+}
+
+/** ログインしていない人に、ログインすると何ができるかを伝える */
+export function LoginNote({ next, can }: { next: string; can: string }) {
+  return (
+    <p class="small muted" style="margin:0">
+      <a href={loginHref(next)}>{LOGIN_LABEL}</a>すると{can}。Google アカウントで、初めての方もすぐに始められます。
+    </p>
+  )
+}
+
+/** loginNext を渡すとログインしていない人向けの表示になり、押すとログインしてからこのページに戻る */
+export function FavoriteButton({ action, on, label, loginNext }: { action: string; on: boolean; label: string; loginNext?: string }) {
+  if (loginNext !== undefined) {
+    return <a class="btn warm-outline" href={loginHref(loginNext)}>{`${label}に登録`}</a>
+  }
   return (
     <form method="post" action={action} class="inline">
       <button type="submit" class={on ? 'btn warm' : 'btn warm-outline'} aria-pressed={on ? 'true' : 'false'}>
