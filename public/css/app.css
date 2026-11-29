@@ -46,8 +46,10 @@ img { max-width: 100%; display: block; }
 
 /* header */
 .site-header { background: var(--surface); border-bottom: 1px solid var(--border); }
-.site-header .inner { max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
-.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-family: 'Zen Maru Gothic', sans-serif; font-weight: 700; font-size: 24px; }
+/* 大きさ・書体の違うロゴとメニューの文字を、中央ではなくベースラインで揃える */
+.site-header .inner { max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; }
+.logo { display: flex; align-items: baseline; gap: 10px; text-decoration: none; color: var(--ink); font-family: 'Zen Maru Gothic', sans-serif; font-weight: 700; font-size: 24px; }
+.logo svg { align-self: center; }
 .site-nav { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 15px; font-weight: 500; }
 .site-nav a { text-decoration: none; color: var(--ink); padding: 8px 0; }
 .site-nav a[aria-current='page'] { color: var(--accent); border-bottom: 2px solid var(--accent); }
