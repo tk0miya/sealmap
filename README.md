@@ -1,1 +1,54 @@
 # sealmap
+
+国内のアザラシを公開している水族館・動物園と、そこで暮らす個体をまとめるファン向けデータベースサイト。
+
+- 要求：[docs/requirements.md](docs/requirements.md)
+- ドメイン：[docs/domains.md](docs/domains.md)
+- 実装上の決定事項：[docs/decisions.md](docs/decisions.md)
+
+## ローカルで動かす
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars   # Google OAuth と Google Maps のキーなどを設定
+npm run db:migrate:local
+npm run db:seed:local            # 架空のサンプルデータ（任意）
+npm run dev
+```
+
+Google Maps の API キーは、Google Cloud で Maps JavaScript API を有効にして発行し、HTTP リファラーを `http://localhost:8787/*` と本番のドメインに制限する。マップ ID（高度なマーカー用）も作成して `GOOGLE_MAPS_MAP_ID` に設定する。キーが未設定でも、地図以外の機能は動く。
+
+Google OAuth のリダイレクト URI には `http://localhost:8787/auth/callback` と、本番の `https://<ドメイン>/auth/callback` を登録する。
+
+## テスト
+
+```bash
+npm test
+npm run typecheck
+```
+
+## デプロイ
+
+1. D1 データベースと R2 バケットを作成し、`wrangler.jsonc` の `database_id` を書き換える
+
+   ```bash
+   npx wrangler d1 create sealmap
+   npx wrangler r2 bucket create sealmap-photos
+   ```
+
+2. シークレットと管理者のメールアドレスを設定する
+
+   ```bash
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler secret put ADMIN_EMAILS
+   npx wrangler secret put GOOGLE_MAPS_API_KEY
+   npx wrangler secret put GOOGLE_MAPS_MAP_ID
+   ```
+
+3. マイグレーションを適用してデプロイする
+
+   ```bash
+   npm run db:migrate:remote
+   npm run deploy
+   ```

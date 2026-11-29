@@ -1,0 +1,91 @@
+import { ageLabel, isBaby, todayJst, yearMonthLabel } from '../lib/dates'
+import { SEX_MARK } from '../lib/labels'
+import type { FacilityCard as FacilityCardData, PhotoView, SealSummary } from '../lib/queries'
+
+export function SealCard({ seal, today = todayJst() }: { seal: SealSummary; today?: string }) {
+  const baby = isBaby(seal.birth_date, seal.death_date, today)
+  return (
+    <a href={`/seals/${seal.slug}`} class="seal-card">
+      <span class="pic">
+        写真
+        {baby && <span class="tag warm">赤ちゃん</span>}
+        {seal.death_date && <span class="tag gray">永眠</span>}
+      </span>
+      <span class="body" style="display:flex;flex-direction:column">
+        <span>
+          <span class="name">{seal.name}</span>{' '}
+          <span class="small muted">
+            {SEX_MARK[seal.sex]} {ageLabel(seal.birth_date, !!seal.birth_date_estimated, seal.death_date, today)}
+          </span>
+        </span>
+        <span class="small" style="color:var(--accent-ink)">{seal.species_name}</span>
+        <span class="small muted">{seal.death_date ? '永眠' : seal.facility_name ?? '所在不明'}</span>
+      </span>
+    </a>
+  )
+}
+
+export function FacilityCard({ facility, extra }: { facility: FacilityCardData; extra?: string }) {
+  return (
+    <a href={`/facilities/${facility.slug}`} class="facility-card">
+      <span class="head-row">
+        <span class="name">{facility.name}</span>
+        <span class="small muted">{facility.prefecture}</span>
+      </span>
+      <span class="tags">
+        {facility.species.map((s) => (
+          <span class="tag">{s.name}</span>
+        ))}
+        {facility.baby && <span class="tag warm">赤ちゃん</span>}
+      </span>
+      <span class="small muted">
+        {extra ?? `${sealCountLabel(facility.count)}${facility.last_verified_on ? ` ・ 確認 ${facility.last_verified_on}` : ''}`}
+      </span>
+    </a>
+  )
+}
+
+/** 個体の登録は施設ごとに進み具合が違うため、0頭を「いない」とは表示しない */
+export function sealCountLabel(count: number): string {
+  return count > 0 ? `登録されている個体 ${count} 頭` : '個体の情報は準備中'
+}
+
+export function photoUrl(id: string, size: 'full' | 'thumb') {
+  return `/photos/${id}/${size}`
+}
+
+export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
+  if (photos.length === 0) return <p class="empty">まだ写真がありません。</p>
+  return (
+    <div class="photo-grid">
+      {photos.map((p) => (
+        <figure>
+          <a href={photoUrl(p.id, 'full')}>
+            <img src={photoUrl(p.id, 'thumb')} alt={`${p.facility_name}で撮影された写真`} loading="lazy" width={400} height={400} />
+          </a>
+          <figcaption>
+            撮影：{p.display_name} ・ {yearMonthLabel(p.visited_on)}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
+export function FavoriteButton({ action, on, label }: { action: string; on: boolean; label: string }) {
+  return (
+    <form method="post" action={action} class="inline">
+      <button type="submit" class={on ? 'btn warm' : 'btn warm-outline'} aria-pressed={on ? 'true' : 'false'}>
+        {on ? `${label}に登録済み` : `${label}に登録`}
+      </button>
+    </form>
+  )
+}
+
+export function Avatar({ name }: { name: string | null }) {
+  return (
+    <span class="avatar" aria-hidden="true">
+      {(name ?? '?').slice(0, 1)}
+    </span>
+  )
+}
