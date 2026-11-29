@@ -56,15 +56,23 @@ export function FacilityCard({ facility, extra }: { facility: FacilityCardData; 
         {facility.baby && <span class="tag warm">赤ちゃん</span>}
       </span>
       <span class="small muted">
-        {extra ?? `${sealCountLabel(facility.count)}${facility.last_verified_on ? ` ・ 確認 ${facility.last_verified_on}` : ''}`}
+        {extra ?? joinLabels(sealCountLabel(facility.count), facility.last_verified_on && `確認 ${facility.last_verified_on}`)}
       </span>
     </a>
   )
 }
 
-/** 個体の登録は施設ごとに進み具合が違うため、0頭を「いない」とは表示しない */
+/**
+ * 個体の登録は施設ごとに進み具合が違うため、0頭を「いない」とは表示しない。
+ * 登録が済んでいないことは利用者には関係ないので、0頭のときは何も表示しない
+ */
 export function sealCountLabel(count: number): string {
-  return count > 0 ? `登録されている個体 ${count} 頭` : '個体の情報は準備中'
+  return count > 0 ? `登録されている個体 ${count} 頭` : ''
+}
+
+/** 空の項目を除いて「・」でつなぐ */
+export function joinLabels(...labels: (string | null | undefined | false)[]): string {
+  return labels.filter(Boolean).join(' ・ ')
 }
 
 export function photoUrl(id: string, size: 'full' | 'thumb') {

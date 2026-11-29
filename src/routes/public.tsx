@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, FacilityCard, FavoriteButton, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -39,35 +39,34 @@ publicRoutes.get('/', async (c) => {
   )
   return c.html(
     <Layout title="sealmap" user={c.get('user')} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
-      <div class="row">
-        <section class="card main" aria-labelledby="map-h">
-          <div class="head-row">
-            <h2 id="map-h">アザラシに会える場所</h2>
-            <a href="/map">地図で詳しく見る →</a>
-          </div>
-          <div class="map" data-map="facilities"></div>
-        </section>
-        <section class="card side" aria-labelledby="recent-h">
-          <h2 id="recent-h">最近更新されたページ</h2>
-          {recent.length === 0 ? (
-            <p class="muted">まだ登録がありません。</p>
-          ) : (
-            <ul class="list">
-              {recent.map((r) => (
-                <li class="with-icon">
-                  {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
-                  <span>
-                  <a href={r.kind === 'facility' ? `/facilities/${r.slug}` : `/seals/${r.slug}`}>{r.name}</a>
-                  <div class="small muted">
-                    {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
-                  </div>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      <section class="card" aria-labelledby="map-h">
+        <div class="head-row">
+          <h2 id="map-h">アザラシに会える場所</h2>
+          <a href="/map">地図で詳しく見る →</a>
+        </div>
+        <div class="map wide" data-map="facilities"></div>
+      </section>
+
+      <section class="card" aria-labelledby="recent-h">
+        <h2 id="recent-h">最近更新されたページ</h2>
+        {recent.length === 0 ? (
+          <p class="muted">まだ登録がありません。</p>
+        ) : (
+          <ul class="list">
+            {recent.map((r) => (
+              <li class="with-icon">
+                {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
+                <span>
+                <a href={r.kind === 'facility' ? `/facilities/${r.slug}` : `/seals/${r.slug}`}>{r.name}</a>
+                <div class="small muted">
+                  {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
+                </div>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {birthdays.length > 0 && (
         <section class="stack" aria-labelledby="bd-h">
@@ -211,9 +210,9 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           <h2 style="font-size:17px">基本情報</h2>
           <dl class="facts">
             <dt>住所</dt><dd>{f.address || '—'}</dd>
-            {f.official_url && (<><dt>公式サイト</dt><dd><a href={f.official_url} rel="noopener">{hostOf(f.official_url)}</a></dd></>)}
             {f.features && (<><dt>展示</dt><dd>{f.features}</dd></>)}
           </dl>
+          {f.official_url && <a class="btn plain" href={f.official_url} target="_blank" rel="noopener">公式サイトを見る ↗</a>}
           {f.lat !== null && f.lng !== null && <div class="map" data-map="point" data-lat={String(f.lat)} data-lng={String(f.lng)}></div>}
           {user ? (
             <div class="stack" style="border-top:1px solid var(--line);padding-top:14px">
@@ -528,21 +527,23 @@ publicRoutes.get('/species', async (c) => {
     <Layout title="種の図鑑" user={c.get('user')} nav="species">
       <h1>種の図鑑</h1>
       <div class="grid" style="--min:280px">
-        {species.map((s) => (
-          <a href={`/species/${s.slug}`} class="card" style="text-decoration:none;color:inherit">
-            <div class="species-head">
-              <SpeciesIcon slug={s.slug} size={64} />
-              <div>
-                <h2>{s.name_ja}</h2>
-                <span class="small muted"><i>{s.name_latin}</i></span>
+        {species.map((s) => {
+          const stat = stats.get(s.id)
+          const label = joinLabels(`会える施設 ${stat?.facilities ?? 0}`, sealCountLabel(stat?.seals ?? 0))
+          return (
+            <a href={`/species/${s.slug}`} class="card" style="text-decoration:none;color:inherit">
+              <div class="species-head">
+                <SpeciesIcon slug={s.slug} size={64} />
+                <div>
+                  <h2>{s.name_ja}</h2>
+                  <span class="small muted"><i>{s.name_latin}</i></span>
+                </div>
               </div>
-            </div>
-            <p style="margin:0">{s.description}</p>
-            <span class="small" style="color:var(--accent-ink);font-weight:700">
-              会える施設 {stats.get(s.id)?.facilities ?? 0} ・ 登録されている個体 {stats.get(s.id)?.seals ?? 0} 頭
-            </span>
-          </a>
-        ))}
+              <p style="margin:0">{s.description}</p>
+              <span class="small" style="color:var(--accent-ink);font-weight:700">{label}</span>
+            </a>
+          )
+        })}
       </div>
     </Layout>,
   )
@@ -657,14 +658,6 @@ publicRoutes.get('/photos/:id/:size{full|thumb}', async (c) => {
     },
   })
 })
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
 
 export function photoKey(id: string, size: 'full' | 'thumb'): string {
   return `photos/${id}/${size}.jpg`
