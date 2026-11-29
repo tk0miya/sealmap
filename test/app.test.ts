@@ -33,6 +33,23 @@ describe('公開ページ', () => {
     expect(html).toContain('北のみさき海洋館で暮らしています')
   })
 
+  it('永眠した個体のカードには、最後にいた施設を表示する', async () => {
+    const { cookie } = await login({ admin: true })
+    await env.DB.prepare(`INSERT INTO seals (id, slug, name, name_kana, species_id, sex, birth_date, death_date) VALUES (90, 'nagare', 'ながれ', 'ながれ', 1, 'female', '2000', '2025-08-01')`).run()
+    // 管理画面から在籍履歴を登録すると、最新の在籍履歴の印が付け直される
+    for (const r of [
+      { facility_id: '2', start_date: '2000', start_reason: 'birth', end_date: '2010-04-01', end_reason: 'transfer' },
+      { facility_id: '3', start_date: '2010-04-01', start_reason: 'transfer', end_date: '2025-08-01', end_reason: 'death' },
+    ]) {
+      expect((await post('/admin/seals/90/residences', r, cookie)).status).toBe(302)
+    }
+    const html = await (await get('/seals?dead=1')).text()
+    const card = html.slice(html.indexOf('href="/seals/nagare"'), html.indexOf('</a>', html.indexOf('href="/seals/nagare"')))
+    expect(card).toContain('永眠')
+    expect(card).toContain('みなとシーパーク')
+    expect(card).not.toContain('流氷の丘水族館')
+  })
+
   it('地図のあるページに Google Maps の設定を埋め込む。キーが未設定なら空にして、地図の代わりに案内を出す', async () => {
     const html = await (await get('/map')).text()
     expect(html).toContain('id="maps-config"')
@@ -141,6 +158,8 @@ describe('管理：在籍履歴', () => {
     expect(moved.status).toBe(302)
     const html = await (await get('/seals/nagisa')).text()
     expect(html).toContain('みなとシーパーク → 北のみさき海洋館')
+    const latest = await env.DB.prepare('SELECT facility_id FROM residences WHERE seal_id = 5 AND is_latest = 1').all<{ facility_id: number }>()
+    expect(latest.results).toEqual([{ facility_id: 1 }])
   })
 
   it('個体の生年月日は分かっている精度で登録できる', async () => {

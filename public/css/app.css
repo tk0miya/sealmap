@@ -19,6 +19,12 @@
   --gray-soft: #eceef0;
   --gray-ink: #3d4a53;
   --photo: #e3edf1;
+  --male: #2f6fc4;
+  --male-soft: #e6eefa;
+  --female: #d0507e;
+  --female-soft: #fbe8ef;
+  --dead: #6b7880;
+  --dead-soft: #eceef0;
   --radius: 16px;
 }
 
@@ -124,10 +130,21 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 
 /* cards */
 .seal-card, .facility-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; text-decoration: none; color: var(--ink); }
-.seal-card .pic { aspect-ratio: 4 / 3; background: var(--photo); position: relative; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+.facility-card { padding: 12px 14px; gap: 4px; }
+/* 性別が不明の個体はオスと同じ色にする */
+.seal-card { --sex: var(--male); --sex-soft: var(--male-soft); text-align: center; }
+.seal-card.sex-female { --sex: var(--female); --sex-soft: var(--female-soft); }
+.seal-card .top { background: linear-gradient(var(--sex-soft) 0 84px, transparent 84px); padding: 14px 0 18px; display: flex; justify-content: center; }
+.seal-card .pic-wrap { position: relative; width: min(112px, 72%); aspect-ratio: 1 / 1; }
+.seal-card .pic { width: 100%; height: 100%; border-radius: 50%; border: 4px solid var(--surface); background: var(--photo); overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
 .seal-card .pic img { width: 100%; height: 100%; object-fit: cover; }
-.seal-card .pic .tag { position: absolute; left: 8px; top: 8px; }
-.seal-card .body, .facility-card { padding: 12px 14px; gap: 4px; }
+.seal-card .pic.no-photo { background: var(--bg); box-shadow: 0 0 0 1px var(--border); }
+.seal-card .pic.no-photo img { width: 82%; height: 82%; object-fit: contain; }
+.seal-card .species-icon { position: absolute; right: -6px; bottom: 0; width: 36%; height: auto; border-radius: 50%; background: var(--surface); border: 2px solid var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); }
+.seal-card { position: relative; }
+.seal-card.dead { --sex: var(--dead); --sex-soft: var(--dead-soft); }
+.seal-card .ribbon { position: absolute; left: -30px; top: 14px; z-index: 2; width: 120px; padding: 3px 0; transform: rotate(-45deg); background: var(--warm); color: #fff; font-size: 12px; font-weight: 700; text-align: center; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+.seal-card .body { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 14px; }
 .seal-card .name { font-family: 'Zen Maru Gothic', sans-serif; font-weight: 700; font-size: 18px; }
 .facility-card .name { font-weight: 700; font-size: 17px; }
 

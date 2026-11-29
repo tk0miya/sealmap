@@ -56,9 +56,11 @@ export type Residence = {
   end_date: string | null
   start_reason: string
   end_reason: string | null
+  /** 個体ごとの最新の在籍履歴なら 1（refreshLatestResidence で付け直す） */
+  is_latest: number
 }
 
-/** 一覧表示用：個体＋種名＋いまいる施設 */
+/** 一覧表示用：個体＋種名＋所属施設（存命ならいまいる施設、永眠なら最後にいた施設） */
 export type SealSummary = Seal & {
   species_name: string
   species_slug: string
@@ -70,8 +72,23 @@ const SEAL_SUMMARY_SQL = `
   SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, f.slug AS facility_slug, f.name AS facility_name
     FROM seals s
     JOIN species sp ON sp.id = s.species_id
-    LEFT JOIN residences r ON r.seal_id = s.id AND r.end_date IS NULL
+    LEFT JOIN residences r ON r.seal_id = s.id AND r.is_latest = 1
     LEFT JOIN facilities f ON f.id = r.facility_id`
+
+/**
+ * 在籍履歴を書き換えたあとに、その個体の最新の在籍履歴の印を付け直す。
+ * 印は個体ごとに1件だけ（一意インデックス）なので、先に外してから付ける
+ */
+export function refreshLatestResidence(db: D1Database, sealId: number): D1PreparedStatement[] {
+  return [
+    db.prepare('UPDATE residences SET is_latest = 0 WHERE seal_id = ? AND is_latest = 1').bind(sealId),
+    db.prepare(
+      `UPDATE residences SET is_latest = 1
+        WHERE id = (SELECT id FROM residences WHERE seal_id = ?
+                     ORDER BY end_date IS NULL DESC, end_date DESC, start_date DESC, id DESC LIMIT 1)`,
+    ).bind(sealId),
+  ]
+}
 
 export async function listSpecies(db: D1Database): Promise<Species[]> {
   const { results } = await db.prepare('SELECT * FROM species ORDER BY sort_order, id').all<Species>()
