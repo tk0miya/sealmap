@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, FacilityCard, FavoriteButton, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -528,21 +528,23 @@ publicRoutes.get('/species', async (c) => {
     <Layout title="種の図鑑" user={c.get('user')} nav="species">
       <h1>種の図鑑</h1>
       <div class="grid" style="--min:280px">
-        {species.map((s) => (
-          <a href={`/species/${s.slug}`} class="card" style="text-decoration:none;color:inherit">
-            <div class="species-head">
-              <SpeciesIcon slug={s.slug} size={64} />
-              <div>
-                <h2>{s.name_ja}</h2>
-                <span class="small muted"><i>{s.name_latin}</i></span>
+        {species.map((s) => {
+          const stat = stats.get(s.id)
+          const label = joinLabels(`会える施設 ${stat?.facilities ?? 0}`, sealCountLabel(stat?.seals ?? 0))
+          return (
+            <a href={`/species/${s.slug}`} class="card" style="text-decoration:none;color:inherit">
+              <div class="species-head">
+                <SpeciesIcon slug={s.slug} size={64} />
+                <div>
+                  <h2>{s.name_ja}</h2>
+                  <span class="small muted"><i>{s.name_latin}</i></span>
+                </div>
               </div>
-            </div>
-            <p style="margin:0">{s.description}</p>
-            <span class="small" style="color:var(--accent-ink);font-weight:700">
-              会える施設 {stats.get(s.id)?.facilities ?? 0} ・ 登録されている個体 {stats.get(s.id)?.seals ?? 0} 頭
-            </span>
-          </a>
-        ))}
+              <p style="margin:0">{s.description}</p>
+              <span class="small" style="color:var(--accent-ink);font-weight:700">{label}</span>
+            </a>
+          )
+        })}
       </div>
     </Layout>,
   )
