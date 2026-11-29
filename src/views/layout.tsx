@@ -14,6 +14,24 @@ type Props = {
   maps?: MapsConfig
   scripts?: string[]
   hero?: Child
+  /** 検索結果や SNS でのシェアに出す説明文。省略するとサイトの説明を使う */
+  description?: string
+  /** ページの正規の URL（canonicalUrl で求める）。シェアされうるページで渡す */
+  url?: string
+}
+
+const SITE_DESCRIPTION = '水族館・動物園で暮らすアザラシの情報と、みんなの観察レポートをあつめたデータベースです。'
+
+/** クエリ（絞り込みや並び順）を除いた URL。シェアされた URL の表記ゆれをそろえる */
+export function canonicalUrl(c: { req: { url: string } }): string {
+  const u = new URL(c.req.url)
+  return u.origin + u.pathname
+}
+
+/** 説明文用に、改行や連続する空白をまとめて長さを抑える */
+export function excerpt(text: string, max = 100): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 
 export type MapsConfig = { apiKey: string; mapId: string }
@@ -22,8 +40,10 @@ export function mapsConfig(env: { GOOGLE_MAPS_API_KEY?: string; GOOGLE_MAPS_MAP_
   return { apiKey: env.GOOGLE_MAPS_API_KEY ?? '', mapId: env.GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID' }
 }
 
-export function Layout({ title, user, nav = null, children, maps, scripts = [], hero }: Props) {
+export function Layout({ title, user, nav = null, children, maps, scripts = [], hero, description = SITE_DESCRIPTION, url }: Props) {
   const current = (key: NavKey) => (nav === key ? 'page' : undefined)
+  const isTop = title === 'sealmap'
+  const image = url ? new URL('/img/ogp.png', url).href : undefined
   return (
     <>
       {raw('<!DOCTYPE html>')}
@@ -31,7 +51,24 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <title>{title === 'sealmap' ? title : `${title} | sealmap`}</title>
+          <title>{isTop ? title : `${title} | sealmap`}</title>
+          <meta name="description" content={description} />
+          {url && (
+            <>
+              <link rel="canonical" href={url} />
+              <meta property="og:type" content={isTop ? 'website' : 'article'} />
+              <meta property="og:site_name" content="sealmap" />
+              <meta property="og:locale" content="ja_JP" />
+              <meta property="og:title" content={title} />
+              <meta property="og:description" content={description} />
+              <meta property="og:url" content={url} />
+              <meta property="og:image" content={image} />
+              <meta property="og:image:width" content="1200" />
+              <meta property="og:image:height" content="630" />
+              <meta property="og:image:alt" content="sealmap ― 会いに行けるアザラシを、全国から。" />
+              <meta name="twitter:card" content="summary_large_image" />
+            </>
+          )}
           <link rel="icon" href="/favicon.ico" sizes="32x32" />
           <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
           <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

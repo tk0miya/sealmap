@@ -2,10 +2,10 @@ import { Hono } from 'hono'
 import type { AppEnv } from '../env'
 import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/dates'
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
-import { REGIONS } from '../lib/prefectures'
+import { prefectureName, REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
 import { Avatar, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
-import { Layout, mapsConfig } from '../views/layout'
+import { canonicalUrl, excerpt, Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
 
@@ -38,7 +38,7 @@ publicRoutes.get('/', async (c) => {
     </section>
   )
   return c.html(
-    <Layout title="sealmap" user={c.get('user')} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
+    <Layout title="sealmap" user={c.get('user')} url={canonicalUrl(c)} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
       <section class="card" aria-labelledby="map-h">
         <div class="head-row">
           <h2 id="map-h">アザラシに会える場所</h2>
@@ -102,7 +102,13 @@ publicRoutes.get('/', async (c) => {
 publicRoutes.get('/map', async (c) => {
   const species = await q.listSpecies(c.env.DB)
   return c.html(
-    <Layout title="地図から探す" user={c.get('user')} nav="map" maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
+    <Layout
+      title="地図から探す"
+      description="アザラシに会える全国の水族館・動物園を地図で探せます。種・地域・赤ちゃんの有無で絞り込めます。"
+      url={canonicalUrl(c)}
+      user={c.get('user')}
+      nav="map"
+      maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
       <h1>地図から探す</h1>
       <div class="row" data-map-filter>
         <aside class="card side" aria-label="絞り込み" style="flex-basis:260px">
@@ -141,7 +147,7 @@ publicRoutes.get('/facilities', async (c) => {
   // 閉館した施設は記録として残すが、探す画面には出さない
   const cards = (await q.facilityCards(c.env.DB)).filter((f) => f.status !== 'closed' && (!selected || f.species.some((s) => s.slug === selected)))
   return c.html(
-    <Layout title="施設一覧" user={c.get('user')} nav="facilities">
+    <Layout title="施設一覧" description="アザラシに会える全国の水族館・動物園の一覧です。" url={canonicalUrl(c)} user={c.get('user')} nav="facilities">
       <div class="head-row">
         <h1>施設一覧 <span class="small muted">{cards.length} 施設</span></h1>
         <a href="/map" class="btn plain">地図で見る</a>
@@ -187,7 +193,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
     user ? q.visitsOf(db, user.id).then((vs) => vs.filter((v) => v.facility_id === f.id)) : Promise.resolve([]),
   ])
   return c.html(
-    <Layout title={f.name} user={user} nav="facilities" maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
+    <Layout title={f.name} description={facilityDescription(f, kept, current.length)} url={canonicalUrl(c)} user={user} nav="facilities" maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
       <nav class="breadcrumb" aria-label="パンくず">
         <a href="/">トップ</a><span>/</span><a href="/facilities">施設一覧</a><span>/</span><span>{f.name}</span>
       </nav>
@@ -308,7 +314,7 @@ publicRoutes.get('/seals', async (c) => {
   const [seals, species, facilities] = await Promise.all([q.listSeals(db, filter), q.listSpecies(db), q.listFacilities(db)])
   const today = todayJst()
   return c.html(
-    <Layout title="個体一覧" user={c.get('user')} nav="seals">
+    <Layout title="個体一覧" description="水族館・動物園で暮らすアザラシの一覧です。種・性別・施設で絞り込めます。" url={canonicalUrl(c)} user={c.get('user')} nav="seals">
       <h1>個体一覧 <span class="small muted">{seals.length} 頭</span></h1>
       <div class="row">
         <form class="card side" method="get" action="/seals" style="flex-basis:240px">
@@ -362,6 +368,24 @@ publicRoutes.get('/seals', async (c) => {
   )
 })
 
+function facilityDescription(f: q.Facility, kept: { name_ja: string }[], sealCount: number): string {
+  const head = `${prefectureName(f.prefecture_code)}の${FACILITY_KIND[f.kind]}${f.status === 'open' ? '' : `（${FACILITY_STATUS[f.status]}）`}。`
+  const species = kept.length > 0 ? `${kept.map((s) => s.name_ja).join('・')}に会えます。` : ''
+  const count = sealCount > 0 ? `いま暮らすアザラシは${sealCount}頭。` : ''
+  return head + species + count + excerpt(f.description)
+}
+
+function sealDescription(seal: q.SealSummary, today: string): string {
+  const who = `${seal.species_name}${seal.sex === 'unknown' ? '' : `の${SEX[seal.sex]}`}`
+  const age = ageLabel(seal.birth_date, !!seal.birth_date_estimated, seal.death_date, today)
+  const head = seal.death_date
+    ? `${who}。${formatPartialDate(seal.death_date)}に永眠（${age}）。`
+    : seal.facility_name
+      ? `${seal.facility_name}で暮らす${who}（${age}）。`
+      : `${who}（${age}）。`
+  return head + excerpt(seal.description)
+}
+
 publicRoutes.get('/seals/:slug', async (c) => {
   const db = c.env.DB
   const user = c.get('user')
@@ -387,7 +411,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
     </a>
   )
   return c.html(
-    <Layout title={seal.name} user={user} nav="seals">
+    <Layout title={seal.name} description={sealDescription(seal, today)} url={canonicalUrl(c)} user={user} nav="seals">
       <nav class="breadcrumb" aria-label="パンくず">
         <a href="/">トップ</a><span>/</span><a href="/seals">個体一覧</a><span>/</span><span>{seal.name}</span>
       </nav>
@@ -524,7 +548,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
 publicRoutes.get('/species', async (c) => {
   const [species, stats] = await Promise.all([q.listSpecies(c.env.DB), q.speciesStats(c.env.DB)])
   return c.html(
-    <Layout title="種の図鑑" user={c.get('user')} nav="species">
+    <Layout title="種の図鑑" description="国内の水族館・動物園で会えるアザラシの種の解説と、会える施設をまとめた図鑑です。" url={canonicalUrl(c)} user={c.get('user')} nav="species">
       <h1>種の図鑑</h1>
       <div class="grid" style="--min:280px">
         {species.map((s) => {
@@ -555,7 +579,13 @@ publicRoutes.get('/species/:slug', async (c) => {
   if (!s) return c.notFound()
   const facilities = (await q.facilityCards(db)).filter((f) => f.status !== 'closed' && f.species.some((x) => x.slug === s.slug))
   return c.html(
-    <Layout title={s.name_ja} user={c.get('user')} nav="species">
+    <Layout
+      title={s.name_ja}
+      description={`${s.name_ja}（${s.name_latin}）に会える施設は${facilities.length}か所。${excerpt(s.description)}`}
+      url={canonicalUrl(c)}
+      user={c.get('user')}
+      nav="species"
+    >
       <nav class="breadcrumb" aria-label="パンくず">
         <a href="/">トップ</a><span>/</span><a href="/species">種の図鑑</a><span>/</span><span>{s.name_ja}</span>
       </nav>
@@ -605,7 +635,7 @@ publicRoutes.get('/search', (c) =>
 
 publicRoutes.get('/about', (c) =>
   c.html(
-    <Layout title="このサイトについて" user={c.get('user')}>
+    <Layout title="このサイトについて" url={canonicalUrl(c)} user={c.get('user')}>
       <section class="card">
         <h1>このサイトについて</h1>
         <p>sealmap は、国内の水族館・動物園で暮らすアザラシの情報をまとめたファンサイトです。掲載情報は各施設の公式発表などをもとにしています。最新の情報は各施設の公式サイトでご確認ください。</p>

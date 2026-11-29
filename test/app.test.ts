@@ -16,6 +16,16 @@ describe('公開ページ', () => {
     expect((await get('/seals/nobody')).status).toBe(404)
   })
 
+  it('シェアされたときのために、ページごとの説明と URL・共通の画像を OGP で出す。クエリは URL から除く', async () => {
+    const html = await (await get('/seals/mizore?from=x')).text()
+    expect(html).toContain('<meta property="og:title" content="みぞれ"/>')
+    expect(html).toContain('<meta property="og:url" content="https://sealmap.test/seals/mizore"/>')
+    expect(html).toContain('<meta property="og:image" content="https://sealmap.test/img/ogp.png"/>')
+    expect(html).toMatch(/<meta property="og:description" content="北のみさき海洋館で暮らす[^"]+"\/>/)
+    const facility = await (await get('/facilities/kita-misaki')).text()
+    expect(facility).toMatch(/<meta property="og:description" content="[^"]+の水族館。/)
+  })
+
   it('施設ページには、いま暮らしている個体だけが並び、転出した個体は過去の欄に出る', async () => {
     const html = await (await get('/facilities/ryuhyo')).text()
     const now = html.slice(html.indexOf('暮らしているアザラシ'), html.indexOf('id="photo-h"'))
