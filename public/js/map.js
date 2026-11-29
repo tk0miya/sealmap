@@ -126,6 +126,8 @@
 
       // 施設の地図。地図ページでは絞り込みと一覧に連動する
       const root = el.closest('[data-map-filter]')
+      // ログイン中は訪問したことがある施設に訪問回数を添える
+      const visits = JSON.parse(el.dataset.visits || '{}')
       const state = { species: '', region: '', baby: false }
       let markers = []
       const draw = (list) => {
@@ -137,7 +139,7 @@
         )
         for (const m of markers) m.map = null
         markers = hit.map((f) =>
-          addMarker(map, f, pinEl(f.baby ? 'baby' : ''), [f.prefecture, sealCountLabel(f.count)].filter(Boolean).join(' ・ ')),
+          addMarker(map, f, pinEl(f.baby ? 'baby' : ''), [f.prefecture, sealCountLabel(f.count), visits[f.slug] ? `${visits[f.slug]}回訪問` : ''].filter(Boolean).join(' ・ ')),
         )
         if (!root) return
         root.querySelector('[data-result-count]').textContent = `${hit.length} 施設が見つかりました`

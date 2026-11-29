@@ -388,6 +388,15 @@ export async function visitCountsOf(db: D1Database, userId: number): Promise<Map
   return new Map(results.map((r) => [r.facility_id, r.n]))
 }
 
+/** 施設の slug ごとの訪問回数（ブラウザ側の地図に渡す） */
+export async function visitCountsBySlugOf(db: D1Database, userId: number): Promise<Record<string, number>> {
+  const { results } = await db
+    .prepare('SELECT f.slug, COUNT(*) AS n FROM visits v JOIN facilities f ON f.id = v.facility_id WHERE v.user_id = ? GROUP BY f.slug')
+    .bind(userId)
+    .all<{ slug: string; n: number }>()
+  return Object.fromEntries(results.map((r) => [r.slug, r.n]))
+}
+
 /**
  * アザラシ図鑑：訪問した日に、その施設に在籍していた存命の個体の種。
  * 在籍履歴と訪問日から求めるので、あとで個体が移動しても過去の集計は変わらない。
