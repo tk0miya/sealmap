@@ -138,6 +138,14 @@ describe('ログインと権限', () => {
     expect(facility).toContain('href="/auth/login?next=%2Fme%2Fvisits%2Fnew%3Ffacility%3Dryuhyo"')
   })
 
+  it('表示名を保存したあとの戻り先は同じサイト内に限る', async () => {
+    const { cookie } = await login({ displayName: null })
+    for (const next of ['https://evil.example/', '//evil.example/', '/\\evil.example/']) {
+      const saved = await post('/me/profile', { display_name: 'しろくま', next }, cookie)
+      expect(saved.headers.get('location')).toBe('/me')
+    }
+  })
+
   it('管理画面は管理者だけが使える', async () => {
     const user = await login()
     expect((await get('/admin/seals', user.cookie)).status).toBe(403)

@@ -103,7 +103,9 @@ function decodeJwtPayload(jwt: string): IdTokenClaims {
 export async function finishLogin(c: Context<AppEnv>): Promise<Response> {
   const stored = getCookie(c, STATE_COOKIE)
   deleteCookie(c, STATE_COOKIE, { path: '/auth' })
-  const [state, nonce, nextEnc] = (stored ?? '').split('.')
+  // 戻り先には '.' が含まれうるので、3つ目以降はまとめて戻り先とする
+  const [state, nonce, ...rest] = (stored ?? '').split('.')
+  const nextEnc = rest.join('.')
   const code = c.req.query('code')
   if (!stored || !code || c.req.query('state') !== state) return c.text('ログインに失敗しました（state 不一致）', 400)
 
@@ -178,7 +180,8 @@ export async function logout(c: Context<AppEnv>): Promise<void> {
 
 /** ログイン後の戻り先は同じサイト内のパスに限る */
 export function safeNext(next: string | undefined): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//')) return '/me'
+  // ブラウザは「/\」を「//」と同じに扱うので、これも外のサイトとみなす
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/me'
   return next
 }
 
