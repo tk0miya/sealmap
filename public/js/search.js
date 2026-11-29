@@ -28,7 +28,14 @@
         const sub = document.createElement('span')
         sub.className = 'small muted'
         sub.textContent = (e.t === 'f' ? '施設' : '個体') + (e.sub ? ' ・ ' + e.sub : '')
-        a.append(name, sub)
+        // 個体は種のアイコン、施設は施設のアイコン
+        const icon = document.createElement('img')
+        icon.className = 'sp-icon'
+        Object.assign(icon, { src: e.icon || '/img/facility.svg', alt: '', width: 32, height: 32 })
+        const label = document.createElement('span')
+        label.className = 'label'
+        label.append(name, sub)
+        a.append(icon, label)
         li.append(a)
         return li
       }),

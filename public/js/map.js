@@ -42,8 +42,13 @@
     tags.className = 'tags'
     for (const s of f.species) {
       const t = document.createElement('span')
-      t.className = 'tag'
-      t.textContent = s.name
+      t.className = 'tag icon-tag'
+      const img = document.createElement('img')
+      img.className = 'sp-icon'
+      img.src = s.icon
+      img.alt = ''
+      img.width = img.height = 18
+      t.append(img, s.name)
       tags.append(t)
     }
     if (f.baby) {

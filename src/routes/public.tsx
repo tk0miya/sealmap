@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, FacilityCard, FavoriteButton, PhotoGrid, SealCard, sealCountLabel } from '../views/components'
+import { Avatar, FacilityCard, FavoriteButton, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -29,9 +29,9 @@ publicRoutes.get('/', async (c) => {
           <button class="btn warm" type="submit">さがす</button>
           <ul class="search-results" data-search-results style="flex-basis:100%"></ul>
         </form>
-        <div class="chips">
+        <div class="chips scroll">
           {species.map((s) => (
-            <a class="chip" href={`/species/${s.slug}`}>{s.name_ja}</a>
+            <a class="chip icon-chip" href={`/species/${s.slug}`}><SpeciesIcon slug={s.slug} size={28} />{s.name_ja}</a>
           ))}
         </div>
       </div>
@@ -54,11 +54,14 @@ publicRoutes.get('/', async (c) => {
           ) : (
             <ul class="list">
               {recent.map((r) => (
-                <li>
+                <li class="with-icon">
+                  {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
+                  <span>
                   <a href={r.kind === 'facility' ? `/facilities/${r.slug}` : `/seals/${r.slug}`}>{r.name}</a>
                   <div class="small muted">
                     {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
                   </div>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -84,7 +87,8 @@ publicRoutes.get('/', async (c) => {
         </div>
         <div class="grid" style="--min:160px">
           {species.map((s) => (
-            <a href={`/species/${s.slug}`} class="facility-card">
+            <a href={`/species/${s.slug}`} class="facility-card species-tile">
+              <SpeciesIcon slug={s.slug} size={72} />
               <span class="name">{s.name_ja}</span>
               <span class="small muted"><i>{s.name_latin}</i></span>
               <span class="small" style="color:var(--accent-ink);font-weight:700">{stats.get(s.id)?.facilities ?? 0} 施設</span>
@@ -108,7 +112,7 @@ publicRoutes.get('/map', async (c) => {
             <div class="chips">
               <button type="button" class="chip" aria-pressed="true" data-species="">すべて</button>
               {species.map((s) => (
-                <button type="button" class="chip" aria-pressed="false" data-species={s.slug}>{s.name_ja.replace('アザラシ', '')}</button>
+                <button type="button" class="chip icon-chip" aria-pressed="false" data-species={s.slug}><SpeciesIcon slug={s.slug} size={26} />{s.name_ja.replace('アザラシ', '')}</button>
               ))}
             </div>
           </fieldset>
@@ -143,10 +147,10 @@ publicRoutes.get('/facilities', async (c) => {
         <h1>施設一覧 <span class="small muted">{cards.length} 施設</span></h1>
         <a href="/map" class="btn plain">地図で見る</a>
       </div>
-      <nav class="chips" aria-label="種で絞り込み">
+      <nav class="chips scroll" aria-label="種で絞り込み">
         <a class={selected ? 'chip' : 'chip on'} href="/facilities">すべて</a>
         {species.map((s) => (
-          <a class={selected === s.slug ? 'chip on' : 'chip'} href={`/facilities?species=${s.slug}`}>{s.name_ja}</a>
+          <a class={selected === s.slug ? 'chip icon-chip on' : 'chip icon-chip'} href={`/facilities?species=${s.slug}`}><SpeciesIcon slug={s.slug} size={26} />{s.name_ja}</a>
         ))}
       </nav>
       {cards.length === 0 && <p class="empty">条件に合う施設がありません。</p>}
@@ -194,7 +198,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
             <span class="tag gray">{FACILITY_KIND[f.kind]}</span>
             {f.status !== 'open' && <span class="tag gray">{FACILITY_STATUS[f.status]}</span>}
             {kept.map((sp) => (
-              <a class="tag" href={`/species/${sp.slug}`}>{sp.name_ja}</a>
+              <a class="tag icon-tag" href={`/species/${sp.slug}`}><SpeciesIcon slug={sp.slug} size={18} />{sp.name_ja}</a>
             ))}
           </div>
           <div class="head-row" style="align-items:center">
@@ -274,7 +278,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           <ul class="list">
             {past.map((s) => (
               <li class="head-row">
-                <span><a href={`/seals/${s.slug}`}><strong>{s.name}</strong></a> <span class="small muted">{s.species_name}</span></span>
+                <span class="with-icon"><SpeciesIcon slug={s.species_slug} size={32} name={s.species_name} class="faded" /><span><a href={`/seals/${s.slug}`}><strong>{s.name}</strong></a> <span class="small muted">{s.species_name}</span></span></span>
                 <span class="small muted">
                   {s.end_date ? `${formatPartialDate(s.end_date)} ${END_REASON[s.end_reason ?? 'other']}` : `${formatPartialDate(s.death_date)} 死亡`}
                 </span>
@@ -373,6 +377,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
   const timeline = buildTimeline(seal, residences)
   const FamilyLink = ({ s, role, self }: { s: q.SealSummary; role: string; self?: boolean }) => (
     <a href={`/seals/${s.slug}`} class={self ? 'self' : undefined}>
+      <SpeciesIcon slug={s.species_slug} size={40} name={s.species_name} />
       <span>{role}</span>
       <strong>{s.name}</strong>
       <span>{s.death_date ? '永眠' : s.facility_name ?? ''}</span>
@@ -390,7 +395,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
         </section>
         <section class="main stack">
           <div class="tags">
-            <a class="tag" href={`/species/${seal.species_slug}`}>{seal.species_name}</a>
+            <a class="tag icon-tag" href={`/species/${seal.species_slug}`}><SpeciesIcon slug={seal.species_slug} size={18} />{seal.species_name}</a>
             {seal.death_date ? <span class="tag gray">永眠</span> : <span class="tag ok">飼育中</span>}
           </div>
           <div>
@@ -520,8 +525,13 @@ publicRoutes.get('/species', async (c) => {
       <div class="grid" style="--min:280px">
         {species.map((s) => (
           <a href={`/species/${s.slug}`} class="card" style="text-decoration:none;color:inherit">
-            <h2>{s.name_ja}</h2>
-            <span class="small muted"><i>{s.name_latin}</i></span>
+            <div class="species-head">
+              <SpeciesIcon slug={s.slug} size={64} />
+              <div>
+                <h2>{s.name_ja}</h2>
+                <span class="small muted"><i>{s.name_latin}</i></span>
+              </div>
+            </div>
             <p style="margin:0">{s.description}</p>
             <span class="small" style="color:var(--accent-ink);font-weight:700">
               会える施設 {stats.get(s.id)?.facilities ?? 0} ・ 登録されている個体 {stats.get(s.id)?.seals ?? 0} 頭
@@ -544,8 +554,13 @@ publicRoutes.get('/species/:slug', async (c) => {
         <a href="/">トップ</a><span>/</span><a href="/species">種の図鑑</a><span>/</span><span>{s.name_ja}</span>
       </nav>
       <section class="card">
-        <h1>{s.name_ja}</h1>
-        <span class="muted"><i>{s.name_latin}</i></span>
+        <div class="species-head">
+          <SpeciesIcon slug={s.slug} size={120} class="hero-icon" />
+          <div>
+            <h1>{s.name_ja}</h1>
+            <span class="muted"><i>{s.name_latin}</i></span>
+          </div>
+        </div>
         <p style="margin:0;white-space:pre-line">{s.description}</p>
       </section>
       <section class="stack">
@@ -611,7 +626,7 @@ publicRoutes.get('/api/facilities.json', async (c) => {
         lng: f.lng,
         count: f.count,
         baby: f.baby,
-        species: f.species,
+        species: f.species.map((sp) => ({ ...sp, icon: speciesIconUrl(sp.slug) })),
         closed: f.status === 'closed',
       })),
   )
