@@ -29,6 +29,9 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title === 'sealmap' ? title : `${title} | sealmap`}</title>
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="stylesheet"
@@ -84,12 +87,14 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
   )
 }
 
+/** 腹ばいで頭を上げたアザラシを横から見た形。public/favicon.svg も同じ図案 */
 export function SealIcon() {
   return (
-    <svg width="32" height="32" viewBox="0 0 34 34" fill="none" stroke="#1D6A85" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M4 24c0-6 5-11 12-11 4 0 6-4 9-4 3 0 5 2 5 5 0 2-1 3-3 4 1 3 0 8-6 10-5 2-12 1-15-1-1-1-2-2-2-3z"></path>
-      <circle cx="25.5" cy="13" r="0.8" fill="#1D6A85"></circle>
-      <path d="M8 27l-3 3M14 28l1 3"></path>
+    <svg width="45" height="30" viewBox="0 0 48 32" fill="#1D6A85" aria-hidden="true">
+      <path d="M37 5.5c4 0 7 3 7.5 6.5 2 .6 2.5 2.5 1 3.5-1 .7-2.5.8-3.5.7-1 6.3-4.5 10.8-11 10.8H15c-5 0-8-3-9-7l-3.5-1.5c-1-.5-1-1.4-.2-1.9L5.5 15.5 4 12c-.2-1 .6-1.5 1.4-1L9 15c6-3.5 15-2 20-5.5 2.5-2 4.5-4 8-4z"></path>
+      <path d="M30.5 23.5c-1 3-3.5 5.5-6.5 6-1 .1-1.2-.7-.5-1.2L27 25z"></path>
+      <circle cx="38.6" cy="10.2" r="1.4" fill="#fff"></circle>
+      <path d="M44 15.6l3.3-.2M43.8 17.1l3 1.1" stroke="#1D6A85" stroke-width="1" stroke-linecap="round"></path>
     </svg>
   )
 }
