@@ -52,7 +52,16 @@ npm run typecheck
    npx wrangler secret put GOOGLE_MAPS_MAP_ID
    ```
 
-3. マイグレーションを適用してデプロイする。`sealmap.monochrome.jp` の DNS レコードと証明書は、デプロイ時に Cloudflare が自動で作る（同じホスト名の DNS レコードが既にあると失敗するので、先に消しておく）
+3. GitHub の自動デプロイを設定する
+
+   main にマージされると、GitHub Actions がテストのあとにマイグレーションの適用とデプロイを行う（`.github/workflows/ci.yml`）。リポジトリの Settings → Secrets and variables → Actions で、次のシークレットを登録する。
+
+   - `CLOUDFLARE_API_TOKEN`：Cloudflare で「Edit Cloudflare Workers」テンプレートから作り、D1 の編集権限を足したトークン（ゾーンには `monochrome.jp` を含める）
+   - `CLOUDFLARE_ACCOUNT_ID`：Cloudflare のアカウント ID
+
+   `sealmap.monochrome.jp` の DNS レコードと証明書は、デプロイ時に Cloudflare が自動で作る（同じホスト名の DNS レコードが既にあると失敗するので、先に消しておく）。
+
+   手元からデプロイする場合は次のとおり。
 
    ```bash
    npm run db:migrate:remote
