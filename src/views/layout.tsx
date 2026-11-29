@@ -87,14 +87,17 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
   )
 }
 
-/** 腹ばいで頭を上げたアザラシを横から見た形。public/favicon.svg も同じ図案 */
+/** 地図のピンにアザラシの顔を入れた形。public/favicon.svg も同じ図案 */
 export function SealIcon() {
   return (
-    <svg width="45" height="30" viewBox="0 0 48 32" fill="#1D6A85" aria-hidden="true">
-      <path d="M37 5.5c4 0 7 3 7.5 6.5 2 .6 2.5 2.5 1 3.5-1 .7-2.5.8-3.5.7-1 6.3-4.5 10.8-11 10.8H15c-5 0-8-3-9-7l-3.5-1.5c-1-.5-1-1.4-.2-1.9L5.5 15.5 4 12c-.2-1 .6-1.5 1.4-1L9 15c6-3.5 15-2 20-5.5 2.5-2 4.5-4 8-4z"></path>
-      <path d="M30.5 23.5c-1 3-3.5 5.5-6.5 6-1 .1-1.2-.7-.5-1.2L27 25z"></path>
-      <circle cx="38.6" cy="10.2" r="1.4" fill="#fff"></circle>
-      <path d="M44 15.6l3.3-.2M43.8 17.1l3 1.1" stroke="#1D6A85" stroke-width="1" stroke-linecap="round"></path>
+    <svg width="28" height="34" viewBox="0 0 28 34" aria-hidden="true">
+      <path d="M14 33.2S2.5 21.8 2.5 13.2a11.5 11.5 0 0 1 23 0c0 8.6-11.5 20-11.5 20z" fill="#1D6A85"></path>
+      <circle cx="14" cy="13.2" r="9" fill="#86aebf"></circle>
+      <circle cx="10.6" cy="11.8" r="1.8" fill="#1b2a33"></circle><circle cx="17.4" cy="11.8" r="1.8" fill="#1b2a33"></circle>
+      <circle cx="11.2" cy="11.1" r=".65" fill="#fff"></circle><circle cx="18" cy="11.1" r=".65" fill="#fff"></circle>
+      <ellipse cx="8.3" cy="15.4" rx="1.5" ry=".95" fill="#f3a2b6"></ellipse><ellipse cx="19.7" cy="15.4" rx="1.5" ry=".95" fill="#f3a2b6"></ellipse>
+      <ellipse cx="12.5" cy="16.4" rx="2.2" ry="1.75" fill="#eaf3f6"></ellipse><ellipse cx="15.5" cy="16.4" rx="2.2" ry="1.75" fill="#eaf3f6"></ellipse>
+      <path d="M13 14.2h2c.35 0 .5.35.3.6L14 15.9l-1.3-1.1c-.2-.25-.05-.6.3-.6z" fill="#1b2a33"></path>
     </svg>
   )
 }
