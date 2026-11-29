@@ -26,9 +26,15 @@
     div.innerHTML = FACE
     return div
   }
-  const facePinEl = (icon, { badge = '', badgeClass = '', unvisited = false } = {}) => {
+  // 全国制覇マップの未訪問の施設。訪問済みの顔のピンを隠さないよう小さく控えめにする
+  const unvisitedEl = () => {
     const div = document.createElement('div')
-    div.className = 'pin-face' + (unvisited ? ' unvisited' : '')
+    div.className = 'pin-unvisited'
+    return div
+  }
+  const facePinEl = (icon, { badge = '', badgeClass = '' } = {}) => {
+    const div = document.createElement('div')
+    div.className = 'pin-face'
     const img = document.createElement('img')
     img.src = icon
     img.alt = ''
@@ -95,8 +101,8 @@
     const info = new InfoWindow()
 
     // 吹き出しは施設名（リンク）を見出し欄に置き、本文には補足の 1 行だけを出す
-    const addMarker = (map, f, content, text) => {
-      const marker = new AdvancedMarkerElement({ map, position: { lat: f.lat, lng: f.lng }, content, title: f.name })
+    const addMarker = (map, f, content, text, zIndex) => {
+      const marker = new AdvancedMarkerElement({ map, position: { lat: f.lat, lng: f.lng }, content, title: f.name, zIndex })
       marker.addListener('click', () => {
         const title = document.createElement('a')
         title.className = 'map-info-title'
@@ -141,8 +147,10 @@
           addMarker(
             map,
             f,
-            facePinEl(iconOf(f), n ? { badge: String(n), badgeClass: 'warm' } : { unvisited: true }),
+            n ? facePinEl(iconOf(f), { badge: String(n), badgeClass: 'warm' }) : unvisitedEl(),
             n ? n + '回訪問' : 'まだ行っていません',
+            // 訪問済みは未訪問より常に手前に出す。よく行った施設ほど手前
+            n ? 1000 + n : 0,
           )
         }
         continue
