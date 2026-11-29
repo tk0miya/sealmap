@@ -7,7 +7,7 @@ import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from '../l
 import { SEX } from '../lib/labels'
 import { prefectureName } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { FacilityCard, joinLabels, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
+import { Breadcrumb, FacilityCard, joinLabels, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 import { photoKey } from './public'
 
@@ -34,6 +34,30 @@ function back(c: Context<AppEnv>, fallback: string): Response {
   }
   return c.redirect(fallback)
 }
+
+/**
+ * フォームを開く前にいたページ。保存したらそこへ戻す。
+ * ログインやプロフィール設定、フォーム自身から来たときは、元のページが分からないので fallback にする
+ */
+function cameFrom(c: Context<AppEnv>, fallback: string): string {
+  const ref = c.req.header('referer')
+  if (!ref) return fallback
+  let u: URL
+  try {
+    u = new URL(ref)
+  } catch {
+    return fallback
+  }
+  if (u.origin !== new URL(c.req.url).origin) return fallback
+  if (/^\/(auth\/|me\/profile|me\/visits\/)/.test(u.pathname)) return fallback
+  return u.pathname + u.search
+}
+
+const VISITS_CRUMBS = [
+  { label: 'トップ', href: '/' },
+  { label: 'マイページ', href: '/me' },
+  { label: '訪問記録', href: '/me/visits' },
+]
 
 // ---- マイページ ----
 
@@ -304,6 +328,7 @@ meRoutes.get('/me/visits', async (c) => {
   const visits = await q.visitsOf(c.env.DB, user.id)
   return c.html(
     <Layout title="訪問記録" user={user} nav="me">
+      <Breadcrumb items={[...VISITS_CRUMBS.slice(0, 2), { label: '訪問記録' }]} />
       <div class="head-row">
         <h1>訪問記録 <span class="small muted">のべ {visits.length} 回</span></h1>
         <a class="btn warm" href="/me/visits/new">訪問を記録</a>
@@ -316,10 +341,13 @@ meRoutes.get('/me/visits', async (c) => {
 meRoutes.get('/me/visits/new', async (c) => {
   const facilities = await q.listFacilities(c.env.DB)
   const selected = c.req.query('facility')
+  const facility = selected ? facilities.find((f) => f.slug === selected) : undefined
+  const next = cameFrom(c, facility ? `/facilities/${facility.slug}` : '/me/visits')
   return c.html(
     <Layout title="訪問を記録" user={currentUser(c)} nav="me">
+      <Breadcrumb items={[...VISITS_CRUMBS, { label: '訪問を記録' }]} />
       <h1>訪問を記録</h1>
-      <VisitForm action="/me/visits" facilities={facilities} selectedSlug={selected} visitedOn={todayJst()} />
+      <VisitForm action="/me/visits" facilities={facilities} selectedSlug={selected} visitedOn={todayJst()} next={next} />
     </Layout>,
   )
 })
@@ -329,11 +357,14 @@ meRoutes.get('/me/visits/:id{[0-9]+}/edit', async (c) => {
   const v = await c.env.DB.prepare('SELECT * FROM visits WHERE id = ? AND user_id = ?').bind(Number(c.req.param('id')), user.id).first<q.Visit>()
   if (!v) return c.notFound()
   const facilities = await q.listFacilities(c.env.DB)
+  const next = cameFrom(c, '/me/visits')
   return c.html(
     <Layout title="訪問記録を編集" user={user} nav="me">
+      <Breadcrumb items={[...VISITS_CRUMBS, { label: '編集' }]} />
       <h1>訪問記録を編集</h1>
-      <VisitForm action={`/me/visits/${v.id}`} facilities={facilities} selectedId={v.facility_id} visitedOn={v.visited_on} memo={v.memo} comment={v.public_comment} />
+      <VisitForm action={`/me/visits/${v.id}`} facilities={facilities} selectedId={v.facility_id} visitedOn={v.visited_on} memo={v.memo} comment={v.public_comment} next={next} />
       <form method="post" action={`/me/visits/${v.id}/delete`} class="card form">
+        <input type="hidden" name="next" value={next} />
         <p style="margin:0">この訪問記録を削除すると、この訪問で投稿した写真も削除されます。</p>
         <div><button class="btn danger" type="submit">削除する</button></div>
       </form>
@@ -349,9 +380,12 @@ function VisitForm(props: {
   visitedOn: string
   memo?: string
   comment?: string
+  /** 保存したあとに戻るページ */
+  next: string
 }) {
   return (
     <form method="post" action={props.action} class="card form">
+      <input type="hidden" name="next" value={props.next} />
       <div class="form-grid">
         <label class="field">施設
           <select name="facility_id" required>
@@ -374,7 +408,10 @@ function VisitForm(props: {
           <textarea name="memo" rows={2} maxlength={2000}>{props.memo ?? ''}</textarea>
         </label>
       </div>
-      <div><button class="btn" type="submit">保存</button></div>
+      <div class="tags" style="align-items:center;gap:12px">
+        <button class="btn" type="submit">保存</button>
+        <a href={props.next}>キャンセル</a>
+      </div>
     </form>
   )
 }
@@ -392,12 +429,15 @@ async function readVisitForm(c: Context<AppEnv>) {
     visitedOn,
     memo: text(form, 'memo', { max: 2000, label: 'メモ' }),
     comment: text(form, 'public_comment', { max: 2000, label: '感想' }),
+    next: safeNext(text(form, 'next'), '/me/visits'),
   }
 }
 
 meRoutes.post('/me/visits', async (c) => {
+  let next: string
   try {
     const v = await readVisitForm(c)
+    next = v.next
     await c.env.DB.prepare('INSERT INTO visits (user_id, facility_id, visited_on, memo, public_comment) VALUES (?, ?, ?, ?, ?)')
       .bind(currentUser(c).id, v.facilityId, v.visitedOn, v.memo, v.comment)
       .run()
@@ -405,12 +445,14 @@ meRoutes.post('/me/visits', async (c) => {
     if (e instanceof FormError) return c.text(e.message, 400)
     throw e
   }
-  return c.redirect('/me/visits')
+  return c.redirect(next)
 })
 
 meRoutes.post('/me/visits/:id{[0-9]+}', async (c) => {
+  let next: string
   try {
     const v = await readVisitForm(c)
+    next = v.next
     const res = await c.env.DB.prepare(
       `UPDATE visits SET facility_id = ?, visited_on = ?, memo = ?, public_comment = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
     )
@@ -421,17 +463,18 @@ meRoutes.post('/me/visits/:id{[0-9]+}', async (c) => {
     if (e instanceof FormError) return c.text(e.message, 400)
     throw e
   }
-  return c.redirect('/me/visits')
+  return c.redirect(next)
 })
 
 meRoutes.post('/me/visits/:id{[0-9]+}/delete', async (c) => {
   const user = currentUser(c)
+  const form = await c.req.parseBody()
   const id = Number(c.req.param('id'))
   const { results } = await c.env.DB.prepare('SELECT id FROM photos WHERE visit_id = ? AND user_id = ?').bind(id, user.id).all<{ id: string }>()
   const res = await c.env.DB.prepare('DELETE FROM visits WHERE id = ? AND user_id = ?').bind(id, user.id).run()
   if (res.meta.changes === 0) return c.notFound()
   if (results.length) await c.env.PHOTOS.delete(results.flatMap((p) => [photoKey(p.id, 'full'), photoKey(p.id, 'thumb')]))
-  return c.redirect('/me/visits')
+  return c.redirect(safeNext(typeof form.next === 'string' ? form.next : undefined, '/me/visits'))
 })
 
 // ---- 写真 ----

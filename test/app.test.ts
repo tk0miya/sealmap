@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:workers'
+import { SELF } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { metSpeciesOf } from '../src/lib/queries'
 import { photoKey } from '../src/routes/public'
-import { get, login, post, seed } from './helpers'
+import { get, login, ORIGIN, post, seed } from './helpers'
 import { jpegWithExif } from './jpeg'
 
 beforeEach(seed)
@@ -231,6 +232,28 @@ describe('訪問記録と訪問レポート', () => {
     const admin = await login({ admin: true })
     await post(`/admin/visits/${visitId}/status`, { status: 'hidden' }, admin.cookie)
     expect(await (await get('/facilities/ryuhyo')).text()).not.toContain('不適切な感想')
+  })
+
+  it('訪問を記録したら、記録を始めたページに戻る', async () => {
+    const { cookie } = await login()
+    const form = await (await SELF.fetch(`${ORIGIN}/me/visits/new?facility=ryuhyo`, { headers: { cookie, referer: `${ORIGIN}/me` } })).text()
+    expect(form).toContain('aria-label="パンくず"')
+    expect(form).toContain('href="/me/visits">訪問記録</a>')
+    expect(form).toContain('name="next" value="/me"')
+    const res = await post('/me/visits', { facility_id: '2', visited_on: '2026-11-01', next: '/me' }, cookie)
+    expect(res.headers.get('location')).toBe('/me')
+  })
+
+  it('施設を指定して開いたとき、元のページが分からなければ施設ページに戻る', async () => {
+    const { cookie } = await login()
+    expect(await (await get('/me/visits/new?facility=ryuhyo', cookie)).text()).toContain('name="next" value="/facilities/ryuhyo"')
+    expect(await (await get('/me/visits/new', cookie)).text()).toContain('name="next" value="/me/visits"')
+  })
+
+  it('外のサイトへは戻さない', async () => {
+    const { cookie } = await login()
+    const res = await post('/me/visits', { facility_id: '2', visited_on: '2026-11-01', next: '//evil.example' }, cookie)
+    expect(res.headers.get('location')).toBe('/me/visits')
   })
 
   it('未来の日付の訪問は記録できない', async () => {
