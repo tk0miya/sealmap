@@ -8,6 +8,8 @@
     "db:migrate:local": "wrangler d1 migrations apply sealmap --local",
     "db:migrate:remote": "wrangler d1 migrations apply sealmap --remote",
     "db:seed:local": "wrangler d1 execute sealmap --local --file=seed/sample.sql",
+    "db:seed:facilities:local": "wrangler d1 execute sealmap --local --file=seed/facilities.sql",
+    "db:seed:facilities:remote": "wrangler d1 execute sealmap --remote --file=seed/facilities.sql",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
