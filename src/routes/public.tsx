@@ -12,11 +12,13 @@ export const publicRoutes = new Hono<AppEnv>()
 publicRoutes.get('/', async (c) => {
   const db = c.env.DB
   const today = todayJst()
-  const [species, stats, recent, birthdays] = await Promise.all([
+  const user = c.get('user')
+  const [species, stats, recent, birthdays, visits] = await Promise.all([
     q.listSpecies(db),
     q.speciesStats(db),
     q.recentlyUpdated(db),
     q.birthdaysOn(db, today),
+    user ? q.visitCountsBySlugOf(db, user.id) : undefined,
   ])
   const hero = (
     <section class="hero">
@@ -38,13 +40,13 @@ publicRoutes.get('/', async (c) => {
     </section>
   )
   return c.html(
-    <Layout title="sealmap" user={c.get('user')} url={canonicalUrl(c)} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
+    <Layout title="sealmap" user={user} url={canonicalUrl(c)} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
       <section class="card" aria-labelledby="map-h">
         <div class="head-row">
           <h2 id="map-h">アザラシに会える場所</h2>
           <a href="/map">地図で詳しく見る →</a>
         </div>
-        <div class="map wide" data-map="facilities"></div>
+        <div class="map wide" data-map="facilities" data-visits={visits && JSON.stringify(visits)}></div>
       </section>
 
       <section class="card" aria-labelledby="recent-h">
@@ -100,13 +102,17 @@ publicRoutes.get('/', async (c) => {
 })
 
 publicRoutes.get('/map', async (c) => {
-  const species = await q.listSpecies(c.env.DB)
+  const user = c.get('user')
+  const [species, visits] = await Promise.all([
+    q.listSpecies(c.env.DB),
+    user ? q.visitCountsBySlugOf(c.env.DB, user.id) : undefined,
+  ])
   return c.html(
     <Layout
       title="地図から探す"
       description="アザラシに会える全国の水族館・動物園を地図で探せます。種・地域・赤ちゃんの有無で絞り込めます。"
       url={canonicalUrl(c)}
-      user={c.get('user')}
+      user={user}
       nav="map"
       maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
       <h1>地図から探す</h1>
@@ -132,7 +138,7 @@ publicRoutes.get('/map', async (c) => {
           <label class="check"><input type="checkbox" data-baby /> 赤ちゃんがいる施設のみ</label>
         </aside>
         <div class="main stack">
-          <div class="map tall" data-map="facilities" data-filterable></div>
+          <div class="map tall" data-map="facilities" data-filterable data-visits={visits && JSON.stringify(visits)}></div>
           <p class="small muted" data-result-count></p>
           <div class="grid" style="--min:280px" data-result-list></div>
         </div>
@@ -219,7 +225,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
             {f.features && (<><dt>展示</dt><dd>{f.features}</dd></>)}
           </dl>
           {f.official_url && <a class="btn plain" href={f.official_url} target="_blank" rel="noopener">公式サイトを見る ↗</a>}
-          {f.lat !== null && f.lng !== null && <div class="map" data-map="point" data-lat={String(f.lat)} data-lng={String(f.lng)}></div>}
+          {f.lat !== null && f.lng !== null && <div class="map" data-map="point" data-lat={String(f.lat)} data-lng={String(f.lng)} data-icon={speciesIconUrl(kept[0]?.slug ?? '')}></div>}
           {user ? (
             <div class="stack" style="border-top:1px solid var(--line);padding-top:14px">
               <div class="head-row">
