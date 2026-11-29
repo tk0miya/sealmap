@@ -101,11 +101,19 @@ meRoutes.get('/me', async (c) => {
         )}
       </section>
 
-      <div class="row">
+      <div class="row stretch">
+        <section class="card main" aria-labelledby="visit-h">
+          <div class="head-row">
+            <h2 id="visit-h">全国制覇マップ</h2>
+            <span class="muted"><strong style="font-size:22px;color:var(--warm-ink)">{visitedCount}</strong> / {cards.filter((f) => f.status !== 'closed').length} 施設 ・ のべ {totalVisits} 回</span>
+          </div>
+          <div class="map" data-map="visits" data-visits={visitMap}></div>
+        </section>
+
         <section class="card side" aria-labelledby="cal-h">
           <h2 id="cal-h">推しの誕生日</h2>
           {birthdays.length === 0 ? (
-            <p class="muted small">生年月日が分かっている推しの子がいません。</p>
+            <p class="muted small" style="margin:0">生年月日が分かっている推しの子がいません。</p>
           ) : (
             <ul class="list">
               {birthdays.map(({ seal, next }) => (
@@ -116,14 +124,6 @@ meRoutes.get('/me', async (c) => {
               ))}
             </ul>
           )}
-        </section>
-
-        <section class="card main" aria-labelledby="visit-h">
-          <div class="head-row">
-            <h2 id="visit-h">全国制覇マップ</h2>
-            <span class="muted"><strong style="font-size:22px;color:var(--warm-ink)">{visitedCount}</strong> / {cards.filter((f) => f.status !== 'closed').length} 施設 ・ のべ {totalVisits} 回</span>
-          </div>
-          <div class="map" data-map="visits" data-visits={visitMap}></div>
         </section>
       </div>
 
