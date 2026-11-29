@@ -16,6 +16,12 @@ npm run db:seed:local            # 架空のサンプルデータ（任意）
 npm run dev
 ```
 
+架空のサンプルデータの代わりに、実在の施設データ（`seed/facilities.sql`）を入れることもできる。サンプルデータは ID を固定しているので、両方を同じデータベースに入れない。
+
+```bash
+npm run db:seed:facilities:local
+```
+
 Google Maps の API キーは、Google Cloud で Maps JavaScript API を有効にして発行し、HTTP リファラーを `http://localhost:8787/*` と本番のドメインに制限する。マップ ID（高度なマーカー用）も作成して `GOOGLE_MAPS_MAP_ID` に設定する。キーが未設定でも、地図以外の機能は動く。
 
 Google OAuth のリダイレクト URI には `http://localhost:8787/auth/callback` と、本番の `https://<ドメイン>/auth/callback` を登録する。
@@ -51,4 +57,10 @@ npm run typecheck
    ```bash
    npm run db:migrate:remote
    npm run deploy
+   ```
+
+4. 初回だけ、実在の施設データを入れる（既にある施設は上書きしない）
+
+   ```bash
+   npm run db:seed:facilities:remote
    ```
