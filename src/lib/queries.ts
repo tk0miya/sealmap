@@ -297,7 +297,7 @@ export async function familyOf(db: D1Database, seal: Seal): Promise<Family> {
 /** 最近更新されたページ（編集履歴は持たないため updated_at の新しい順） */
 export async function recentlyUpdated(
   db: D1Database,
-  limit = 8,
+  limit = 5,
 ): Promise<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; sp_slug: string; updated_at: string }[]> {
   const { results } = await db
     .prepare(

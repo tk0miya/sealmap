@@ -39,35 +39,34 @@ publicRoutes.get('/', async (c) => {
   )
   return c.html(
     <Layout title="sealmap" user={c.get('user')} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
-      <div class="row">
-        <section class="card main" aria-labelledby="map-h">
-          <div class="head-row">
-            <h2 id="map-h">アザラシに会える場所</h2>
-            <a href="/map">地図で詳しく見る →</a>
-          </div>
-          <div class="map" data-map="facilities"></div>
-        </section>
-        <section class="card side" aria-labelledby="recent-h">
-          <h2 id="recent-h">最近更新されたページ</h2>
-          {recent.length === 0 ? (
-            <p class="muted">まだ登録がありません。</p>
-          ) : (
-            <ul class="list">
-              {recent.map((r) => (
-                <li class="with-icon">
-                  {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
-                  <span>
-                  <a href={r.kind === 'facility' ? `/facilities/${r.slug}` : `/seals/${r.slug}`}>{r.name}</a>
-                  <div class="small muted">
-                    {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
-                  </div>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      <section class="card" aria-labelledby="map-h">
+        <div class="head-row">
+          <h2 id="map-h">アザラシに会える場所</h2>
+          <a href="/map">地図で詳しく見る →</a>
+        </div>
+        <div class="map wide" data-map="facilities"></div>
+      </section>
+
+      <section class="card" aria-labelledby="recent-h">
+        <h2 id="recent-h">最近更新されたページ</h2>
+        {recent.length === 0 ? (
+          <p class="muted">まだ登録がありません。</p>
+        ) : (
+          <ul class="list">
+            {recent.map((r) => (
+              <li class="with-icon">
+                {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
+                <span>
+                <a href={r.kind === 'facility' ? `/facilities/${r.slug}` : `/seals/${r.slug}`}>{r.name}</a>
+                <div class="small muted">
+                  {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
+                </div>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {birthdays.length > 0 && (
         <section class="stack" aria-labelledby="bd-h">
