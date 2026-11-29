@@ -32,6 +32,9 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{title === 'sealmap' ? title : `${title} | sealmap`}</title>
+          <link rel="icon" href="/favicon.ico" sizes="32x32" />
+          <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+          <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
           <link rel="preconnect" href="https://fonts.googleapis.com" />
           <link
             rel="stylesheet"
@@ -88,12 +91,17 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
   )
 }
 
+/** 地図のピンにアザラシの顔を入れた形。public/favicon.svg も同じ図案 */
 export function SealIcon() {
   return (
-    <svg width="32" height="32" viewBox="0 0 34 34" fill="none" stroke="#1D6A85" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M4 24c0-6 5-11 12-11 4 0 6-4 9-4 3 0 5 2 5 5 0 2-1 3-3 4 1 3 0 8-6 10-5 2-12 1-15-1-1-1-2-2-2-3z"></path>
-      <circle cx="25.5" cy="13" r="0.8" fill="#1D6A85"></circle>
-      <path d="M8 27l-3 3M14 28l1 3"></path>
+    <svg width="28" height="34" viewBox="0 0 28 34" aria-hidden="true">
+      <path d="M14 33.2S2.5 21.8 2.5 13.2a11.5 11.5 0 0 1 23 0c0 8.6-11.5 20-11.5 20z" fill="#1D6A85"></path>
+      <circle cx="14" cy="13.2" r="9" fill="#86aebf"></circle>
+      <circle cx="10.6" cy="11.8" r="1.8" fill="#1b2a33"></circle><circle cx="17.4" cy="11.8" r="1.8" fill="#1b2a33"></circle>
+      <circle cx="11.2" cy="11.1" r=".65" fill="#fff"></circle><circle cx="18" cy="11.1" r=".65" fill="#fff"></circle>
+      <ellipse cx="8.3" cy="15.4" rx="1.5" ry=".95" fill="#f3a2b6"></ellipse><ellipse cx="19.7" cy="15.4" rx="1.5" ry=".95" fill="#f3a2b6"></ellipse>
+      <ellipse cx="12.5" cy="16.4" rx="2.2" ry="1.75" fill="#eaf3f6"></ellipse><ellipse cx="15.5" cy="16.4" rx="2.2" ry="1.75" fill="#eaf3f6"></ellipse>
+      <path d="M13 14.2h2c.35 0 .5.35.3.6L14 15.9l-1.3-1.1c-.2-.25-.05-.6.3-.6z" fill="#1b2a33"></path>
     </svg>
   )
 }
