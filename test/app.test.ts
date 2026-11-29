@@ -57,10 +57,11 @@ describe('公開ページ', () => {
     expect(html).toContain('/js/map.js')
   })
 
-  it('個体が未登録の施設も、飼育している種で探せる。頭数は「0頭」ではなく準備中と表示する', async () => {
+  it('個体が未登録の施設も、飼育している種で探せる。0頭のときは頭数を表示しない', async () => {
     const list = await (await get('/facilities?species=harbor-seal')).text()
     expect(list).toContain('かもめ浜水族館')
-    expect(list).toContain('個体の情報は準備中')
+    expect(list).not.toContain('登録されている個体 0')
+    expect(list).not.toContain('個体の情報は準備中')
     expect(await (await get('/species/harbor-seal')).text()).toContain('かもめ浜水族館')
     const page = await (await get('/facilities/kamome')).text()
     expect(page).toContain('この施設の個体の情報は準備中です')

@@ -15,6 +15,8 @@
 
   const JAPAN = { south: 30.5, west: 128.5, north: 45.6, east: 146.0 }
   const escapeHtml = (s) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+  // 個体の登録が済んでいない施設（0頭）は頭数を出さない（src/views/components.tsx と同じ）
+  const sealCountLabel = (count) => (count > 0 ? `登録されている個体 ${count} 頭` : '')
   const pinEl = (cls, text = '') => {
     const div = document.createElement('div')
     div.className = `pin ${cls}`
@@ -59,8 +61,9 @@
     }
     const count = document.createElement('span')
     count.className = 'small muted'
-    count.textContent = f.count > 0 ? `登録されている個体 ${f.count} 頭` : '個体の情報は準備中'
-    a.append(head, tags, count)
+    count.textContent = sealCountLabel(f.count)
+    a.append(head, tags)
+    if (count.textContent) a.append(count)
     return a
   }
 
@@ -126,7 +129,7 @@
         )
         for (const m of markers) m.map = null
         markers = hit.map((f) =>
-          addMarker(map, f, pinEl(f.baby ? 'baby' : ''), `<a href="/facilities/${f.slug}">${escapeHtml(f.name)}</a><br>${escapeHtml(f.prefecture)} ・ ${f.count > 0 ? '登録されている個体 ' + f.count + ' 頭' : '個体の情報は準備中'}`),
+          addMarker(map, f, pinEl(f.baby ? 'baby' : ''), `<a href="/facilities/${f.slug}">${escapeHtml(f.name)}</a><br>${escapeHtml([f.prefecture, sealCountLabel(f.count)].filter(Boolean).join(' ・ '))}`),
         )
         if (!root) return
         root.querySelector('[data-result-count]').textContent = `${hit.length} 施設が見つかりました`

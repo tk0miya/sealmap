@@ -6,7 +6,7 @@ import { stripJpegMetadata } from '../lib/exif'
 import { FormError, fullDate, optionalInt, text } from '../lib/form'
 import { prefectureName } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { FacilityCard, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
+import { FacilityCard, joinLabels, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 import { photoKey } from './public'
 
@@ -95,7 +95,7 @@ meRoutes.get('/me', async (c) => {
         ) : (
           <div class="grid" style="--min:260px">
             {facilities.map((f) => (
-              <FacilityCard facility={f} extra={`${counts.get(f.id) ?? 0}回訪問 ・ ${sealCountLabel(f.count)}`} />
+              <FacilityCard facility={f} extra={joinLabels(`${counts.get(f.id) ?? 0}回訪問`, sealCountLabel(f.count))} />
             ))}
           </div>
         )}
