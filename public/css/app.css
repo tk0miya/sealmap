@@ -68,6 +68,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px; display: flex
 /* building blocks */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+/* 並べたカードの高さを揃える */
+.row.stretch { align-items: stretch; }
 .row > .main { flex: 999 1 520px; min-width: 0; }
 .row > .side { flex: 1 1 300px; min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
