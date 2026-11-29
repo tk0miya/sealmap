@@ -2,11 +2,13 @@ import { ageLabel, isBaby, todayJst, yearMonthLabel } from '../lib/dates'
 import { SEX } from '../lib/labels'
 import type { FacilityCard as FacilityCardData, PhotoView, SealSummary } from '../lib/queries'
 
-/** 種アイコンの画像がある種（public/img/species/<slug>.svg）。管理画面で追加した種は既定のアイコンになる */
-const SPECIES_ICONS = new Set(['spotted-seal', 'harbor-seal', 'ringed-seal', 'bearded-seal', 'baikal-seal', 'grey-seal'])
+import { speciesIconUrl } from '../lib/species-icons'
 
-export function speciesIconUrl(slug: string): string {
-  return `/img/species/${SPECIES_ICONS.has(slug) ? slug : 'default'}.svg`
+export { speciesIconUrl }
+
+/** 種のアイコン。name を渡すと代替テキストになる。文字と並べるときは渡さない（装飾扱い） */
+export function SpeciesIcon({ slug, size = 20, name, class: cls }: { slug: string; size?: number; name?: string; class?: string }) {
+  return <img class={`sp-icon${cls ? ` ${cls}` : ''}`} src={speciesIconUrl(slug)} alt={name ?? ''} title={name} width={size} height={size} />
 }
 
 /** photo は表示する写真の URL。写真がない個体は、写真の代わりに種のアイコンを大きく表示する */
@@ -49,7 +51,7 @@ export function FacilityCard({ facility, extra }: { facility: FacilityCardData; 
       </span>
       <span class="tags">
         {facility.species.map((s) => (
-          <span class="tag">{s.name}</span>
+          <span class="tag icon-tag"><SpeciesIcon slug={s.slug} size={18} />{s.name}</span>
         ))}
         {facility.baby && <span class="tag warm">赤ちゃん</span>}
       </span>

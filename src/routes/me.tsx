@@ -6,7 +6,7 @@ import { stripJpegMetadata } from '../lib/exif'
 import { FormError, fullDate, optionalInt, text } from '../lib/form'
 import { prefectureName } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { FacilityCard, photoUrl, SealCard, sealCountLabel } from '../views/components'
+import { FacilityCard, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
 import { Layout, mapsConfig } from '../views/layout'
 import { photoKey } from './public'
 
@@ -145,7 +145,8 @@ meRoutes.get('/me', async (c) => {
           {species.map((s) => {
             const n = met.get(s.id)
             return (
-              <a href={`/species/${s.slug}`} class="facility-card" style={n ? '' : 'background:var(--bg);color:var(--muted)'}>
+              <a href={`/species/${s.slug}`} class={n ? 'facility-card species-tile met' : 'facility-card species-tile unmet'}>
+                <SpeciesIcon slug={s.slug} size={64} />
                 <span class="name" style="font-size:15px">{s.name_ja}</span>
                 <span class="small">{n ? `${n} 施設で` : 'まだ会えていません'}</span>
               </a>

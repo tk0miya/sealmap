@@ -100,7 +100,7 @@ dl.facts dd { margin: 0; white-space: pre-line; }
 .btn.plain { background: var(--surface); border-color: var(--border-2); color: var(--ink); font-weight: 500; }
 .btn.danger { background: var(--surface); border-color: #b3261e; color: #b3261e; }
 .btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
-form.inline { display: inline; }
+form.inline { display: inline-flex; }
 .form { display: flex; flex-direction: column; gap: 16px; }
 .form-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .form-grid .full { grid-column: 1 / -1; }
@@ -194,3 +194,28 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 10px 12px; text-align: left; border-top: 1px solid var(--line); vertical-align: top; }
 thead th { background: var(--bg); font-weight: 500; color: var(--muted); border-top: 0; }
 .map-unavailable { display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* species icons */
+.sp-icon { display: inline-block; flex: none; border-radius: 50%; }
+.icon-tag { display: inline-flex; align-items: center; gap: 4px; padding-left: 3px; }
+.icon-tag .sp-icon { background: #fff; }
+.icon-chip { gap: 6px; padding-left: 6px; }
+.icon-chip .sp-icon { background: #fff; }
+.hero .icon-chip .sp-icon { box-shadow: 0 0 0 1px #3e6680; }
+.species-tile { align-items: center; text-align: center; padding: 16px 12px; }
+.species-tile .sp-icon { margin-bottom: 4px; }
+.species-tile.unmet { background: var(--bg); color: var(--muted); border-style: dashed; }
+.species-tile.unmet .sp-icon { filter: grayscale(1) brightness(0.3) opacity(0.25); }
+.species-head { display: flex; align-items: center; gap: 16px; }
+.species-head .hero-icon { background: var(--accent-soft); padding: 8px; }
+.with-icon { display: flex; align-items: center; gap: 10px; }
+.sp-icon.faded { filter: grayscale(0.6); opacity: 0.8; }
+.family a .sp-icon { margin-bottom: 2px; }
+.family a.self .sp-icon { box-shadow: 0 0 0 2px #fff; }
+.search-results a { justify-content: flex-start; align-items: center; }
+.search-results .label { display: flex; flex: 1; justify-content: space-between; gap: 12px; }
+/* スマホでは種のチップを折り返さず、横にスクロールさせる */
+@media (max-width: 640px) {
+  .chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -24px; padding: 0 24px 4px; scrollbar-width: none; }
+  .chips.scroll .chip { flex: none; }
+}

@@ -1,5 +1,6 @@
 import { isBaby, todayJst } from './dates'
 import { prefectureName, regionOf } from './prefectures'
+import { speciesIconUrl } from './species-icons'
 
 export type Species = {
   id: number
@@ -225,16 +226,16 @@ export async function currentSealsAt(db: D1Database, facilityId: number): Promis
 export async function pastSealsAt(
   db: D1Database,
   facilityId: number,
-): Promise<(Seal & { species_name: string; end_date: string | null; end_reason: string | null })[]> {
+): Promise<(Seal & { species_name: string; species_slug: string; end_date: string | null; end_reason: string | null })[]> {
   const { results } = await db
     .prepare(
-      `SELECT s.*, sp.name_ja AS species_name, r.end_date, r.end_reason
+      `SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, r.end_date, r.end_reason
          FROM residences r JOIN seals s ON s.id = r.seal_id JOIN species sp ON sp.id = s.species_id
         WHERE r.facility_id = ? AND (r.end_date IS NOT NULL OR s.death_date IS NOT NULL)
         ORDER BY COALESCE(r.end_date, s.death_date) DESC`,
     )
     .bind(facilityId)
-    .all<Seal & { species_name: string; end_date: string | null; end_reason: string | null }>()
+    .all<Seal & { species_name: string; species_slug: string; end_date: string | null; end_reason: string | null }>()
   return results
 }
 
@@ -297,18 +298,18 @@ export async function familyOf(db: D1Database, seal: Seal): Promise<Family> {
 export async function recentlyUpdated(
   db: D1Database,
   limit = 8,
-): Promise<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; updated_at: string }[]> {
+): Promise<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; sp_slug: string; updated_at: string }[]> {
   const { results } = await db
     .prepare(
       `SELECT * FROM (
-         SELECT 'facility' AS kind, slug, name, '' AS sub, updated_at FROM facilities
+         SELECT 'facility' AS kind, slug, name, '' AS sub, '' AS sp_slug, updated_at FROM facilities
          UNION ALL
-         SELECT 'seal' AS kind, s.slug, s.name, sp.name_ja AS sub, s.updated_at
+         SELECT 'seal' AS kind, s.slug, s.name, sp.name_ja AS sub, sp.slug AS sp_slug, s.updated_at
            FROM seals s JOIN species sp ON sp.id = s.species_id
        ) ORDER BY updated_at DESC LIMIT ?`,
     )
     .bind(limit)
-    .all<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; updated_at: string }>()
+    .all<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; sp_slug: string; updated_at: string }>()
   return results
 }
 
@@ -326,7 +327,7 @@ export async function birthdaysOn(db: D1Database, today = todayJst()): Promise<S
 }
 
 /** 検索用の索引。施設と個体だけを対象にブラウザで絞り込む */
-export async function searchIndex(db: D1Database): Promise<{ t: 'f' | 's'; slug: string; name: string; kana: string; sub: string }[]> {
+export async function searchIndex(db: D1Database): Promise<{ t: 'f' | 's'; slug: string; name: string; kana: string; sub: string; icon?: string }[]> {
   const facilities = await listFacilities(db)
   const seals = await listSeals(db, { includeDead: true })
   return [
@@ -336,6 +337,7 @@ export async function searchIndex(db: D1Database): Promise<{ t: 'f' | 's'; slug:
       slug: s.slug,
       name: s.name,
       kana: s.name_kana,
+      icon: speciesIconUrl(s.species_slug),
       sub: [s.species_name, s.death_date ? '永眠' : s.facility_name ?? ''].filter(Boolean).join(' ・ '),
     })),
   ]
