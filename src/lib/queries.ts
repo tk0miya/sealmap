@@ -1,4 +1,5 @@
 import { isBaby, todayJst } from './dates'
+import { normalizeForSearch } from './kana'
 import { prefectureName, regionOf } from './prefectures'
 import { speciesIconUrl } from './species-icons'
 
@@ -526,4 +527,98 @@ export async function favoriteFacilitiesOf(db: D1Database, userId: number): Prom
     ),
   )
   return (await facilityCards(db)).filter((f) => ids.has(f.id))
+}
+
+export type SealProposal = {
+  id: number
+  user_id: number
+  status: 'pending' | 'approved' | 'rejected'
+  name: string
+  name_kana: string
+  species_id: number
+  sex: string
+  birth_date: string | null
+  birth_date_estimated: number
+  facility_id: number
+  /** いまいる施設で生まれたなら 1。0 は「分からない」 */
+  born_here: number
+  sources: string
+  note: string
+  review_note: string
+  seal_id: number | null
+  created_at: string
+  reviewed_at: string | null
+}
+
+export type SealProposalView = SealProposal & {
+  species_name: string
+  facility_name: string
+  seal_slug: string | null
+  proposer_name: string | null
+}
+
+const PROPOSAL_VIEW_SQL = `
+  SELECT p.*, sp.name_ja AS species_name, f.name AS facility_name, s.slug AS seal_slug, u.display_name AS proposer_name
+    FROM seal_proposals p
+    JOIN species sp ON sp.id = p.species_id
+    JOIN facilities f ON f.id = p.facility_id
+    JOIN users u ON u.id = p.user_id
+    LEFT JOIN seals s ON s.id = p.seal_id`
+
+export async function proposalsOf(db: D1Database, userId: number): Promise<SealProposalView[]> {
+  const { results } = await db.prepare(`${PROPOSAL_VIEW_SQL} WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC`).bind(userId).all<SealProposalView>()
+  return results
+}
+
+/** 管理画面の一覧：承認待ちを古い順に、そのあとに処理済みを新しい順に */
+export async function listProposals(db: D1Database, limit = 100): Promise<SealProposalView[]> {
+  const { results } = await db
+    .prepare(
+      `${PROPOSAL_VIEW_SQL}
+        ORDER BY p.status = 'pending' DESC,
+                 CASE WHEN p.status = 'pending' THEN p.created_at END ASC,
+                 COALESCE(p.reviewed_at, p.created_at) DESC, p.id DESC
+        LIMIT ?`,
+    )
+    .bind(limit)
+    .all<SealProposalView>()
+  return results
+}
+
+export async function getProposal(db: D1Database, id: number): Promise<SealProposalView | null> {
+  return db.prepare(`${PROPOSAL_VIEW_SQL} WHERE p.id = ?`).bind(id).first<SealProposalView>()
+}
+
+/** 個体の名前か読みが、与えた名前のどれかと近い（表記ゆれをそろえて、一方が他方を含む） */
+export function isNameClose(s: Pick<Seal, 'name' | 'name_kana'>, names: string[]): boolean {
+  const keys = names.map(normalizeForSearch).filter(Boolean)
+  return [s.name, s.name_kana]
+    .map(normalizeForSearch)
+    .filter(Boolean)
+    .some((x) => keys.some((k) => x.includes(k) || k.includes(x)))
+}
+
+/**
+ * 登録提案と重なっていそうな個体（管理者の確認用）。同じ種のうち、名前か読みが近い個体と、
+ * 同じ施設にいまいる個体を返す（名前が近いものを先に）
+ */
+export async function similarSeals(
+  db: D1Database,
+  p: { name: string; name_kana: string; species_id: number; facility_id: number },
+): Promise<(SealSummary & { facility_id: number | null; close: boolean })[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, f.slug AS facility_slug, f.name AS facility_name, f.id AS facility_id
+         FROM seals s
+         JOIN species sp ON sp.id = s.species_id
+         LEFT JOIN residences r ON r.seal_id = s.id AND r.is_latest = 1
+         LEFT JOIN facilities f ON f.id = r.facility_id
+        WHERE s.species_id = ?`,
+    )
+    .bind(p.species_id)
+    .all<SealSummary & { facility_id: number | null }>()
+  return results
+    .map((s) => ({ ...s, close: isNameClose(s, [p.name, p.name_kana]) }))
+    .filter((s) => s.close || (s.facility_id === p.facility_id && !s.death_date))
+    .sort((a, b) => Number(b.close) - Number(a.close) || a.name_kana.localeCompare(b.name_kana, 'ja'))
 }

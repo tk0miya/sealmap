@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { AppEnv } from '../env'
 import { requireAdmin } from '../lib/auth'
-import { periodsOverlap } from '../lib/dates'
+import { formatPartialDate, periodsOverlap, todayJst } from '../lib/dates'
 import { FormError, oneOf, optionalInt, optionalNumber, partialDate, slug, text } from '../lib/form'
 import { END_REASON, FACILITY_KIND, FACILITY_STATUS, BIRTH_ORIGIN, SEX, START_REASON } from '../lib/labels'
 import { PREFECTURES } from '../lib/prefectures'
@@ -14,7 +14,7 @@ export const adminRoutes = new Hono<AppEnv>()
 adminRoutes.use('/admin', requireAdmin)
 adminRoutes.use('/admin/*', requireAdmin)
 
-type Section = 'facilities' | 'seals' | 'species' | 'posts' | 'users'
+type Section = 'facilities' | 'seals' | 'proposals' | 'species' | 'posts' | 'users'
 
 function Shell({ c, title, section, children, error }: { c: Context<AppEnv>; title: string; section: Section; children: Child; error?: string }) {
   const cur = (s: Section) => (s === section ? 'page' : undefined)
@@ -24,6 +24,7 @@ function Shell({ c, title, section, children, error }: { c: Context<AppEnv>; tit
         <nav class="admin-nav" aria-label="管理メニュー">
           <a href="/admin/facilities" aria-current={cur('facilities')}>施設</a>
           <a href="/admin/seals" aria-current={cur('seals')}>個体</a>
+          <a href="/admin/proposals" aria-current={cur('proposals')}>登録提案</a>
           <a href="/admin/species" aria-current={cur('species')}>種</a>
           <a href="/admin/posts" aria-current={cur('posts')}>投稿の管理</a>
           <a href="/admin/users" aria-current={cur('users')}>ユーザー</a>
@@ -333,7 +334,16 @@ async function SealFormData(db: D1Database) {
   return { species, seals }
 }
 
-function SealForm({ action, form, s, species, seals }: { action: string; form?: Form; s?: q.Seal; species: q.Species[]; seals: q.SealSummary[] }) {
+function SealForm({ action, form, s, species, seals, children, submitLabel = '保存' }: {
+  action: string
+  form?: Form
+  s?: q.Seal
+  species: q.Species[]
+  seals: q.SealSummary[]
+  /** フォームの末尾に足す項目（登録提案の承認で在籍を入力するため） */
+  children?: Child
+  submitLabel?: string
+}) {
   const v = (k: keyof q.Seal) => val(form, k, s?.[k])
   const others = seals.filter((x) => x.id !== s?.id)
   const parentSelect = (name: 'father_id' | 'mother_id', sex: string) => (
@@ -368,7 +378,8 @@ function SealForm({ action, form, s, species, seals }: { action: string; form?: 
         <label class="field full">出典<textarea name="sources" rows={3}>{v('sources')}</textarea><span class="hint">URL とメモを自由に</span></label>
         <label class="field">最終確認日<input type="text" name="last_verified_on" value={v('last_verified_on')} placeholder="YYYY-MM-DD" /></label>
       </div>
-      <div><button class="btn" type="submit">保存</button></div>
+      {children}
+      <div><button class="btn" type="submit">{submitLabel}</button></div>
     </form>
   )
 }
@@ -555,6 +566,184 @@ adminRoutes.post('/admin/residences/:id{[0-9]+}/delete', async (c) => {
   if (!sealId) return c.notFound()
   await touchSeal(c.env.DB, sealId)
   return c.redirect(`/admin/seals/${sealId}`)
+})
+
+// ---- 個体の登録提案 ----
+
+const PROPOSAL_STATUS: Record<q.SealProposal['status'], string> = { pending: '承認待ち', approved: '承認', rejected: '却下' }
+
+adminRoutes.get('/admin/proposals', async (c) => {
+  const proposals = await q.listProposals(c.env.DB)
+  const pending = proposals.filter((p) => p.status === 'pending').length
+  return c.html(
+    <Shell c={c} title="個体の登録提案" section="proposals">
+      <p class="small muted" style="margin:0">承認待ち {pending} 件。提案者の名前は公開されません。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>状態</th><th>名前</th><th>種</th><th>施設</th><th>提案者</th><th>提案日</th></tr></thead>
+          <tbody>
+            {proposals.map((p) => (
+              <tr>
+                <td>{p.status === 'pending' ? <strong>{PROPOSAL_STATUS[p.status]}</strong> : PROPOSAL_STATUS[p.status]}</td>
+                <td><a href={`/admin/proposals/${p.id}`}>{p.name}</a></td>
+                <td>{p.species_name}</td>
+                <td>{p.facility_name}</td>
+                <td>{p.proposer_name ?? '（未設定）'}</td>
+                <td>{p.created_at.slice(0, 10)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Shell>,
+  )
+})
+
+/** 提案の内容を、個体の登録フォームの初期値にする */
+function proposalToForm(p: q.SealProposal): Form {
+  return {
+    name: p.name,
+    name_kana: p.name_kana,
+    slug: '',
+    species_id: String(p.species_id),
+    sex: p.sex,
+    birth_origin: p.born_here ? 'captive' : 'unknown',
+    birth_date: p.birth_date ?? '',
+    birth_date_estimated: p.birth_date_estimated ? '1' : '',
+    death_date: '',
+    father_id: '',
+    mother_id: '',
+    description: '',
+    sources: p.sources,
+    last_verified_on: todayJst(),
+    // いまいる施設での在籍。「この施設で生まれた」なら誕生から、そうでなければ分からないまま
+    facility_id: String(p.facility_id),
+    start_date: p.born_here ? (p.birth_date ?? '') : '',
+    start_reason: p.born_here ? 'birth' : 'other',
+  }
+}
+
+async function proposalPage(c: Context<AppEnv>, id: number, form?: Form, error?: string, status: 200 | 400 = 200) {
+  const db = c.env.DB
+  const p = await q.getProposal(db, id)
+  if (!p) return c.notFound()
+  const [data, facilities, candidates] = await Promise.all([SealFormData(db), q.listFacilities(db), q.similarSeals(db, p)])
+  const f = form ?? proposalToForm(p)
+  return c.html(
+    <Shell c={c} title={`登録提案：${p.name}`} section="proposals" error={error}>
+      <a href="/admin/proposals">← 提案の一覧</a>
+      <section class="card stack">
+        <h2>提案の内容</h2>
+        <dl class="form-grid" style="margin:0">
+          <div><dt class="small muted">状態</dt><dd style="margin:0">{PROPOSAL_STATUS[p.status]}{p.reviewed_at && `（${p.reviewed_at.slice(0, 10)}）`}</dd></div>
+          <div><dt class="small muted">提案者・提案日</dt><dd style="margin:0">{p.proposer_name ?? '（未設定）'} ・ {p.created_at.slice(0, 10)}</dd></div>
+          <div><dt class="small muted">名前（読み）</dt><dd style="margin:0">{p.name}{p.name_kana && `（${p.name_kana}）`}</dd></div>
+          <div><dt class="small muted">種・性別</dt><dd style="margin:0">{p.species_name}・{SEX[p.sex]}</dd></div>
+          <div><dt class="small muted">生年月日</dt><dd style="margin:0">{p.birth_date ? formatPartialDate(p.birth_date, p.birth_date_estimated === 1) : '—'}</dd></div>
+          <div><dt class="small muted">いまいる施設</dt><dd style="margin:0">{p.facility_name}{p.born_here ? '（この施設で誕生）' : ''}</dd></div>
+          <div class="full"><dt class="small muted">出典</dt><dd style="margin:0;white-space:pre-line">{p.sources}</dd></div>
+          {p.note && <div class="full"><dt class="small muted">提案者からのメモ</dt><dd style="margin:0;white-space:pre-line">{p.note}</dd></div>}
+          {p.review_note && <div class="full"><dt class="small muted">却下の理由</dt><dd style="margin:0">{p.review_note}</dd></div>}
+        </dl>
+        {p.status === 'approved' && p.seal_id && <a href={`/admin/seals/${p.seal_id}`}>登録した個体を開く →</a>}
+      </section>
+      {p.status === 'pending' && (
+        <>
+          <section class="card stack">
+            <h2>重複の候補</h2>
+            {candidates.length === 0 ? (
+              <p class="muted small" style="margin:0">同じ種で名前が近い個体や、同じ施設にいまいる個体はいません。</p>
+            ) : (
+              <ul class="list">
+                {candidates.map((s) => (
+                  <li class="head-row">
+                    <a href={`/admin/seals/${s.id}`}>{s.close ? <strong>{s.name}</strong> : s.name}</a>
+                    <span class="small muted">{s.species_name}・{SEX[s.sex]}・{s.death_date ? '永眠' : (s.facility_name ?? '施設不明')}{s.birth_date && `・${s.birth_date}生まれ`}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <h2>承認して登録する</h2>
+          <p class="small muted" style="margin:0">出典を確かめ、必要なら手直ししてから登録してください。スラッグは管理者が決めます。</p>
+          <SealForm action={`/admin/proposals/${p.id}/approve`} form={f} {...data} submitLabel="承認して登録">
+            <fieldset class="form-grid" style="border:0;padding:0;margin:0">
+              <legend class="small muted">いまいる施設での在籍</legend>
+              <label class="field">施設
+                <select name="facility_id">{facilities.map((x) => <option value={String(x.id)} selected={val(f, 'facility_id') === String(x.id)}>{x.name}</option>)}</select>
+              </label>
+              <label class="field">開始日<input type="text" name="start_date" value={val(f, 'start_date')} placeholder="分からなければ空欄" /></label>
+              <label class="field">開始の理由
+                <select name="start_reason">{Object.entries(START_REASON).map(([k, l]) => <option value={k} selected={val(f, 'start_reason') === k}>{l}</option>)}</select>
+              </label>
+            </fieldset>
+          </SealForm>
+          <form method="post" action={`/admin/proposals/${p.id}/reject`} class="card form">
+            <h2>却下する</h2>
+            <label class="field">理由（提案者のマイページにだけ表示）
+              <input type="text" name="review_note" maxlength={200} placeholder="例：すでに「みぞれ」として掲載されています" />
+            </label>
+            <div><button class="btn danger" type="submit">却下する</button></div>
+          </form>
+        </>
+      )}
+    </Shell>,
+    status,
+  )
+}
+
+adminRoutes.get('/admin/proposals/:id{[0-9]+}', (c) => proposalPage(c, Number(c.req.param('id'))))
+
+adminRoutes.post('/admin/proposals/:id{[0-9]+}/approve', (c) => {
+  const id = Number(c.req.param('id'))
+  const db = c.env.DB
+  return handle(
+    c,
+    async (form) => {
+      const pending = await db.prepare(`SELECT id FROM seal_proposals WHERE id = ? AND status = 'pending'`).bind(id).first('id')
+      if (!pending) throw new FormError('この提案はすでに処理されています')
+      const seal = readSeal(form)
+      const [sealSlug, , , speciesId, , birth, , , death] = seal
+      if (death) throw new FormError('提案から登録できるのは存命の個体だけです。登録してから個体の編集で死亡日を入れてください')
+      const facilityId = optionalInt(form, 'facility_id')
+      if (!facilityId) throw new FormError('施設を選んでください')
+      const start = partialDate(form, 'start_date', '在籍の開始日')
+      if (start && birth && start < birth) throw new FormError('在籍の開始日が生年月日より前になっています')
+      const startReason = oneOf(form, 'start_reason', ['birth', 'transfer', 'breeding_loan', 'rescue', 'other'] as const, '開始の理由')
+      const sealId = `(SELECT id FROM seals WHERE slug = ?)`
+      await db.batch([
+        // 提案が承認待ちのときだけ作る。作られなければ、次の在籍の追加が失敗してバッチ全体が取り消される
+        db.prepare(
+          `INSERT INTO seals (${SEAL_COLS}) SELECT ${SEAL_COLS.split(',').map(() => '?').join(', ')}
+            WHERE EXISTS (SELECT 1 FROM seal_proposals WHERE id = ? AND status = 'pending')`,
+        ).bind(...seal, id),
+        // 新しい個体の在籍は1件だけなので、これが最新の在籍履歴になる
+        db.prepare(
+          `INSERT INTO residences (seal_id, facility_id, start_date, end_date, start_reason, end_reason, is_latest)
+           VALUES (${sealId}, ?, ?, NULL, ?, NULL, 1)`,
+        ).bind(sealSlug, facilityId, start, startReason),
+        db.prepare('INSERT OR IGNORE INTO facility_species (facility_id, species_id) VALUES (?, ?)').bind(facilityId, speciesId),
+        db.prepare(
+          `UPDATE seal_proposals SET status = 'approved', seal_id = ${sealId}, review_note = '', reviewed_at = datetime('now')
+            WHERE id = ? AND status = 'pending'`,
+        ).bind(sealSlug, id),
+      ])
+      const created = await db.prepare('SELECT id FROM seals WHERE slug = ?').bind(sealSlug).first<number>('id')
+      return c.redirect(`/admin/seals/${created}`)
+    },
+    (form, error) => proposalPage(c, id, form, error, 400),
+  )
+})
+
+adminRoutes.post('/admin/proposals/:id{[0-9]+}/reject', async (c) => {
+  const form = await c.req.parseBody()
+  const res = await c.env.DB.prepare(
+    `UPDATE seal_proposals SET status = 'rejected', review_note = ?, reviewed_at = datetime('now') WHERE id = ? AND status = 'pending'`,
+  )
+    .bind(text(form, 'review_note', { max: 200 }), Number(c.req.param('id')))
+    .run()
+  if (res.meta.changes === 0) return c.text('この提案はすでに処理されています', 409)
+  return c.redirect('/admin/proposals')
 })
 
 // ---- 投稿の管理 ----

@@ -3,7 +3,8 @@ import type { AppEnv } from '../env'
 import { currentUser, logout, requireUser, safeNext } from '../lib/auth'
 import { formatPartialDate, todayJst } from '../lib/dates'
 import { stripJpegMetadata } from '../lib/exif'
-import { FormError, fullDate, optionalInt, text } from '../lib/form'
+import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from '../lib/form'
+import { SEX } from '../lib/labels'
 import { prefectureName } from '../lib/prefectures'
 import * as q from '../lib/queries'
 import { FacilityCard, joinLabels, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
@@ -17,6 +18,8 @@ meRoutes.use('/me', requireUser)
 meRoutes.use('/favorites/*', requireUser)
 meRoutes.use('/seals/:slug/comments', requireUser)
 meRoutes.use('/seal-comments/*', requireUser)
+meRoutes.use('/facilities/:slug/proposals', requireUser)
+meRoutes.use('/facilities/:slug/proposals/*', requireUser)
 
 const MAX_PHOTOS = 10
 const MAX_FULL_BYTES = 4 * 1024 * 1024
@@ -38,7 +41,7 @@ meRoutes.get('/me', async (c) => {
   const db = c.env.DB
   const user = currentUser(c)
   const today = todayJst()
-  const [seals, facilities, visits, counts, met, species, cards, photos] = await Promise.all([
+  const [seals, facilities, visits, counts, met, species, cards, photos, proposals] = await Promise.all([
     q.favoriteSealsOf(db, user.id),
     q.favoriteFacilitiesOf(db, user.id),
     q.visitsOf(db, user.id, 5),
@@ -47,6 +50,7 @@ meRoutes.get('/me', async (c) => {
     q.listSpecies(db),
     q.facilityCards(db),
     q.photosOfUser(db, user.id),
+    q.proposalsOf(db, user.id),
   ])
   const totalVisits = [...counts.values()].reduce((a, b) => a + b, 0)
   const visitedCount = counts.size
@@ -178,6 +182,14 @@ meRoutes.get('/me', async (c) => {
           </div>
         )}
       </section>
+
+      {proposals.length > 0 && (
+        <section class="card" aria-labelledby="proposal-h">
+          <h2 id="proposal-h">個体の登録提案</h2>
+          <ProposalList proposals={proposals.slice(0, 5)} />
+          {proposals.length > 5 && <a href="/me/proposals">すべての提案を見る →</a>}
+        </section>
+      )}
     </Layout>,
   )
 })
@@ -235,7 +247,7 @@ meRoutes.get('/me/profile', (c) => {
       {user.displayName && (
         <form method="post" action="/me/delete" class="card form">
           <h2>退会</h2>
-          <p style="margin:0">退会すると、推し・訪問記録・写真・感想・コメントがすべて削除され、元に戻せません。</p>
+          <p style="margin:0">退会すると、推し・訪問記録・写真・感想・コメント・登録提案がすべて削除され、元に戻せません。掲載された個体の情報は残ります。</p>
           <label class="check"><input type="checkbox" name="confirm" value="yes" required /> すべて削除されることを理解しました</label>
           <div><button class="btn danger" type="submit">退会する</button></div>
         </form>
@@ -611,3 +623,199 @@ meRoutes.post('/seal-comments/:id{[0-9]+}/delete', async (c) => {
   return back(c, '/')
 })
 
+
+// ---- 個体の登録提案 ----
+// 提案は施設ページから、施設ごとに行う。施設は URL で決まるので、ログインを挟んでも失われない
+
+const PROPOSAL_STATUS: Record<q.SealProposal['status'], { label: string; cls: string }> = {
+  pending: { label: '承認待ち', cls: 'tag' },
+  approved: { label: '掲載されました', cls: 'tag ok' },
+  rejected: { label: '見送り', cls: 'tag gray' },
+}
+
+type Form = Record<string, string | File | (string | File)[]>
+const fv = (form: Form | undefined, key: string): string => (form && typeof form[key] === 'string' ? (form[key] as string) : '')
+
+/** 提案を受け付ける施設。閉館した施設には提案できない */
+async function proposableFacility(c: Context<AppEnv>): Promise<q.Facility | null> {
+  const f = await q.getFacilityBySlug(c.env.DB, c.req.param('slug')!)
+  return f && f.status !== 'closed' ? f : null
+}
+
+type Candidate = q.SealSummary & { close: boolean }
+
+async function proposalFormPage(
+  c: Context<AppEnv>,
+  f: q.Facility,
+  opts: { form?: Form; error?: string; candidates?: Candidate[]; status?: 200 | 400 } = {},
+) {
+  const db = c.env.DB
+  const [species, kept] = await Promise.all([q.listSpecies(db), q.facilitySpecies(db, f.id)])
+  const { form, candidates } = opts
+  // 飼育している種が1つだけなら、はじめから選んでおく
+  const selectedSpecies = fv(form, 'species_id') || (kept.length === 1 ? String(kept[0].species_id) : '')
+  return c.html(
+    <Layout title={`${f.name}の個体の登録を提案`} user={currentUser(c)} nav="me">
+      <a href={`/facilities/${f.slug}`}>← {f.name}</a>
+      <h1>{f.name}の個体の登録を提案</h1>
+      <p class="muted" style="margin:0">
+        この施設で暮らしているのに、まだ掲載されていない子を教えてください。管理者が出典を確認してから掲載します。提案した人の名前は公開されません。
+      </p>
+      {opts.error && <p class="notice error" role="alert">{opts.error}</p>}
+      {candidates && (
+        <section class="card" aria-labelledby="dup-h">
+          <h2 id="dup-h">この中にいませんか？</h2>
+          <p class="small muted" style="margin:0">{f.name}で暮らす子として、すでに掲載されている子です。</p>
+          <ul class="list">
+            {candidates.map((s) => (
+              <li class="head-row">
+                <a href={`/seals/${s.slug}`} target="_blank" rel="noopener">{s.close ? <strong>{s.name}</strong> : s.name}</a>
+                <span class="small muted">
+                  {s.species_name}・{SEX[s.sex]}
+                  {s.birth_date && `・${formatPartialDate(s.birth_date)}生まれ`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p class="small" style="margin:0">どの子とも違う場合は、このまま下の「提案する」を押してください。</p>
+        </section>
+      )}
+      <form method="post" action={`/facilities/${f.slug}/proposals`} class="card form">
+        {candidates && <input type="hidden" name="checked" value="1" />}
+        <div class="form-grid">
+          <label class="field">名前<input type="text" name="name" value={fv(form, 'name')} required maxlength={50} /></label>
+          <label class="field">読み（ひらがな）<input type="text" name="name_kana" value={fv(form, 'name_kana')} maxlength={50} /></label>
+          <label class="field">種
+            <select name="species_id" required>
+              <option value="">選んでください</option>
+              {species.map((sp) => <option value={String(sp.id)} selected={selectedSpecies === String(sp.id)}>{sp.name_ja}</option>)}
+            </select>
+          </label>
+          <label class="field">性別
+            <select name="sex">{Object.entries(SEX).map(([k, l]) => <option value={k} selected={(fv(form, 'sex') || 'unknown') === k}>{l}</option>)}</select>
+          </label>
+          <label class="field">生年月日（任意）
+            <input type="text" name="birth_date" value={fv(form, 'birth_date')} placeholder="YYYY / YYYY-MM / YYYY-MM-DD" />
+            <span class="hint">分かるところまでで構いません（例：2019、2019-04）</span>
+          </label>
+          <label class="check"><input type="checkbox" name="birth_date_estimated" value="1" checked={fv(form, 'birth_date_estimated') === '1'} /> 生年月日は推定</label>
+          <label class="check full"><input type="checkbox" name="born_here" value="1" checked={fv(form, 'born_here') === '1'} /> {f.name}で生まれた</label>
+          <label class="field full">出典
+            <textarea name="sources" rows={3} required maxlength={4000}>{fv(form, 'sources')}</textarea>
+            <span class="hint">施設の公式サイトや公式 SNS など、この子が紹介されているページの URL を書いてください</span>
+          </label>
+          <label class="field full">管理者へのメモ（任意・公開しません）
+            <textarea name="note" rows={2} maxlength={2000}>{fv(form, 'note')}</textarea>
+          </label>
+        </div>
+        <div><button class="btn" type="submit">提案する</button></div>
+      </form>
+    </Layout>,
+    opts.status ?? 200,
+  )
+}
+
+async function readProposal(db: D1Database, form: Form) {
+  const speciesId = optionalInt(form, 'species_id')
+  if (!speciesId) throw new FormError('種を選んでください')
+  const sp = await db.prepare('SELECT id FROM species WHERE id = ?').bind(speciesId).first('id')
+  if (!sp) throw new FormError('種が見つかりません')
+  const birth = partialDate(form, 'birth_date', '生年月日')
+  if (birth && birth > todayJst()) throw new FormError('生年月日に未来の日付は指定できません')
+  return {
+    name: text(form, 'name', { required: true, max: 50, label: '名前' }),
+    name_kana: text(form, 'name_kana', { max: 50, label: '読み' }),
+    species_id: speciesId,
+    sex: oneOf(form, 'sex', ['male', 'female', 'unknown'] as const, '性別'),
+    birth_date: birth,
+    birth_date_estimated: text(form, 'birth_date_estimated') === '1' ? 1 : 0,
+    born_here: text(form, 'born_here') === '1' ? 1 : 0,
+    sources: text(form, 'sources', { required: true, max: 4000, label: '出典' }),
+    note: text(form, 'note', { max: 2000, label: '管理者へのメモ' }),
+  }
+}
+
+meRoutes.get('/facilities/:slug/proposals/new', async (c) => {
+  const f = await proposableFacility(c)
+  if (!f) return c.notFound()
+  return proposalFormPage(c, f)
+})
+
+meRoutes.post('/facilities/:slug/proposals', async (c) => {
+  const db = c.env.DB
+  const f = await proposableFacility(c)
+  if (!f) return c.notFound()
+  const form = await c.req.parseBody()
+  try {
+    const p = await readProposal(db, form)
+    // この施設にすでに掲載されている子がいれば、一度見てもらってから受け付ける。名前が近い子を先に並べる
+    if (fv(form, 'checked') !== '1') {
+      const residents = await q.currentSealsAt(db, f.id)
+      if (residents.length > 0) {
+        const candidates = residents
+          .map((s) => ({ ...s, close: q.isNameClose(s, [p.name, p.name_kana]) }))
+          .sort((a, b) => Number(b.close) - Number(a.close))
+        return proposalFormPage(c, f, { form, candidates })
+      }
+    }
+    await db
+      .prepare(
+        `INSERT INTO seal_proposals (user_id, name, name_kana, species_id, sex, birth_date, birth_date_estimated, facility_id, born_here, sources, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(currentUser(c).id, p.name, p.name_kana, p.species_id, p.sex, p.birth_date, p.birth_date_estimated, f.id, p.born_here, p.sources, p.note)
+      .run()
+  } catch (e) {
+    if (e instanceof FormError) return proposalFormPage(c, f, { form, error: e.message, status: 400 })
+    throw e
+  }
+  return c.redirect('/me/proposals')
+})
+
+meRoutes.get('/me/proposals', async (c) => {
+  const user = currentUser(c)
+  const proposals = await q.proposalsOf(c.env.DB, user.id)
+  return c.html(
+    <Layout title="個体の登録提案" user={user} nav="me">
+      <h1>個体の登録提案</h1>
+      <p class="muted" style="margin:0">掲載されていない子の登録は、その子が暮らす施設のページから提案できます。</p>
+      <section class="card">
+        <ProposalList proposals={proposals} />
+      </section>
+    </Layout>,
+  )
+})
+
+function ProposalList({ proposals }: { proposals: q.SealProposalView[] }) {
+  if (proposals.length === 0) return <p class="muted small">まだ提案していません。</p>
+  return (
+    <ul class="list">
+      {proposals.map((p) => (
+        <li class="stack" style="gap:6px">
+          <div class="head-row">
+            <span>
+              {p.status === 'approved' && p.seal_slug ? <a href={`/seals/${p.seal_slug}`}><strong>{p.name}</strong></a> : <strong>{p.name}</strong>}
+              <span class="small muted">（{p.species_name}・{p.facility_name}）</span>
+            </span>
+            <span class={PROPOSAL_STATUS[p.status].cls}>{PROPOSAL_STATUS[p.status].label}</span>
+          </div>
+          <span class="small muted">{p.created_at.slice(0, 10)} に提案</span>
+          {p.status === 'rejected' && p.review_note && <span class="small">理由：{p.review_note}</span>}
+          {p.status === 'pending' && (
+            <form method="post" action={`/me/proposals/${p.id}/withdraw`} class="inline">
+              <button class="btn plain small" type="submit">取り下げる</button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+meRoutes.post('/me/proposals/:id{[0-9]+}/withdraw', async (c) => {
+  const res = await c.env.DB.prepare(`DELETE FROM seal_proposals WHERE id = ? AND user_id = ? AND status = 'pending'`)
+    .bind(Number(c.req.param('id')), currentUser(c).id)
+    .run()
+  if (res.meta.changes === 0) return c.notFound()
+  return c.redirect('/me/proposals')
+})

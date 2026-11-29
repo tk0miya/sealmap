@@ -345,3 +345,133 @@ describe('推し・コメント・退会', () => {
     expect(await (await get('/facilities/kita-misaki')).text()).not.toContain('退会前の感想')
   })
 })
+
+describe('個体の登録提案', () => {
+  const proposal = (over: Record<string, string> = {}) => ({
+    name: 'あられ',
+    name_kana: 'あられ',
+    species_id: '1',
+    sex: 'female',
+    birth_date: '2024-05-03',
+    born_here: '1',
+    sources: 'https://example.com/arare',
+    note: '公式ブログで紹介されていました',
+    ...over,
+  })
+  /** すでに掲載されている子が示されたら、確かめたことにしてもう一度送る */
+  const propose = async (facility: string, body: Record<string, string>, cookie: string) => {
+    const res = await post(`/facilities/${facility}/proposals`, body, cookie)
+    if (res.status !== 200) return res
+    return post(`/facilities/${facility}/proposals`, { ...body, checked: '1' }, cookie)
+  }
+
+  it('施設ページから提案する。その施設にいまいる子を一度見せてから受け付ける', async () => {
+    expect(await (await get('/facilities/ryuhyo')).text()).toContain('href="/facilities/ryuhyo/proposals/new"')
+    const { id, cookie } = await login()
+    const first = await post('/facilities/ryuhyo/proposals', proposal({ name: 'ツララ', name_kana: '' }), cookie)
+    expect(first.status).toBe(200)
+    const html = await first.text()
+    const start = html.indexOf('<ul', html.indexOf('この中にいませんか？'))
+    const list = html.slice(start, html.indexOf('</ul>', start))
+    expect(list).toContain('<strong>つらら</strong>') // 名前が近い子は目立たせる
+    expect(list).toContain('ゴマ吉')
+    expect(list).not.toContain('みぞれ') // 転出した子は出さない
+    expect(list).not.toContain('流氷の丘水族館') // 候補ごとの施設名は出さない
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM seal_proposals WHERE user_id = ?').bind(id).first('n')).toBe(0)
+
+    expect((await post('/facilities/ryuhyo/proposals', proposal({ checked: '1' }), cookie)).status).toBe(302)
+    expect(await env.DB.prepare('SELECT facility_id FROM seal_proposals WHERE user_id = ?').bind(id).first('facility_id')).toBe(2)
+    const mine = await (await get('/me/proposals', cookie)).text()
+    expect(mine).toContain('あられ')
+    expect(mine).toContain('承認待ち')
+  })
+
+  it('未ログインで開くと、施設を保ったままログインへ誘導する', async () => {
+    const res = await get('/facilities/ryuhyo/proposals/new')
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toContain(encodeURIComponent('/facilities/ryuhyo/proposals/new'))
+  })
+
+  it('飼育している種が1つだけの施設では、種を選んだ状態で開く', async () => {
+    const { cookie } = await login()
+    const html = await (await get('/facilities/kamome/proposals/new', cookie)).text()
+    expect(html).toContain('<option value="2" selected')
+  })
+
+  it('出典は必須で、閉館した施設には提案できない', async () => {
+    const { cookie } = await login()
+    expect((await post('/facilities/kamome/proposals', proposal({ species_id: '2', sources: '' }), cookie)).status).toBe(400)
+    await env.DB.prepare(`UPDATE facilities SET status = 'closed' WHERE id = 4`).run()
+    const closed = await post('/facilities/kamome/proposals', proposal({ species_id: '2' }), cookie)
+    const page = await get('/facilities/kamome/proposals/new', cookie)
+    await env.DB.prepare(`UPDATE facilities SET status = 'open' WHERE id = 4`).run()
+    expect(closed.status).toBe(404)
+    expect(page.status).toBe(404)
+  })
+
+  it('承認すると個体と在籍履歴ができ、提案者の名前は公開されない', async () => {
+    const proposer = await login({ displayName: '提案した人' })
+    await propose('kamome', proposal({ species_id: '2', name: 'しおん', name_kana: 'しおん' }), proposer.cookie)
+    const pid = await env.DB.prepare('SELECT id FROM seal_proposals WHERE user_id = ?').bind(proposer.id).first<number>('id')
+
+    const admin = await login({ admin: true })
+    const page = await (await get(`/admin/proposals/${pid}`, admin.cookie)).text()
+    expect(page).toContain('提案した人')
+    // 「この施設で生まれた」から、在籍の開始理由と開始日が入った状態で開く
+    expect(page).toContain('<option value="birth" selected')
+    expect(page).toContain('name="start_date" value="2024-05-03"')
+
+    // 提案者は普通のユーザーなので承認できない
+    expect((await post(`/admin/proposals/${pid}/approve`, {}, proposer.cookie)).status).toBe(403)
+
+    const res = await post(
+      `/admin/proposals/${pid}/approve`,
+      {
+        name: 'しおん', name_kana: 'しおん', slug: 'shion-2024', species_id: '2', sex: 'female', birth_origin: 'captive',
+        birth_date: '2024-05-03', sources: 'https://example.com/arare', last_verified_on: '2026-11-29',
+        facility_id: '4', start_date: '2024-05-03', start_reason: 'birth',
+      },
+      admin.cookie,
+    )
+    expect(res.status).toBe(302)
+    const html = await (await get('/seals/shion-2024')).text()
+    expect(html).toContain('かもめ浜水族館で暮らしています')
+    expect(html).not.toContain('提案した人')
+    const latest = await env.DB.prepare(`SELECT COUNT(*) AS n FROM residences r JOIN seals s ON s.id = r.seal_id WHERE s.slug = 'shion-2024' AND r.is_latest = 1`).first('n')
+    expect(latest).toBe(1)
+
+    const mine = await (await get('/me/proposals', proposer.cookie)).text()
+    expect(mine).toContain('掲載されました')
+    expect(mine).toContain('href="/seals/shion-2024"')
+
+    // 二度目の承認はできない
+    const twice = await post(`/admin/proposals/${pid}/approve`, { name: 'しおん', slug: 'shion-2', species_id: '2', sex: 'female', birth_origin: 'captive', facility_id: '4', start_reason: 'birth' }, admin.cookie)
+    expect(twice.status).toBe(400)
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM seals WHERE slug = 'shion-2'`).first('n')).toBe(0)
+
+    // 提案者が退会しても、承認された個体は残る
+    await post('/me/delete', { confirm: 'yes' }, proposer.cookie)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM seal_proposals WHERE user_id = ?').bind(proposer.id).first('n')).toBe(0)
+    expect((await get('/seals/shion-2024')).status).toBe(200)
+  })
+
+  it('却下すると理由が提案者のマイページに出る。取り下げは承認待ちのうちだけできる', async () => {
+    const proposer = await login()
+    await propose('kamome', proposal({ species_id: '2', name: 'くるみ', name_kana: 'くるみ' }), proposer.cookie)
+    await propose('kamome', proposal({ species_id: '2', name: 'もなか', name_kana: 'もなか' }), proposer.cookie)
+    const ids = (await env.DB.prepare('SELECT id FROM seal_proposals WHERE user_id = ? ORDER BY id').bind(proposer.id).all<{ id: number }>()).results.map((r) => r.id)
+
+    const admin = await login({ admin: true })
+    expect((await post(`/admin/proposals/${ids[0]}/reject`, { review_note: '出典で確認できませんでした' }, admin.cookie)).status).toBe(302)
+    const mine = await (await get('/me/proposals', proposer.cookie)).text()
+    expect(mine).toContain('見送り')
+    expect(mine).toContain('出典で確認できませんでした')
+
+    // 却下済みは取り下げられない。他人の提案も取り下げられない
+    expect((await post(`/me/proposals/${ids[0]}/withdraw`, {}, proposer.cookie)).status).toBe(404)
+    const other = await login()
+    expect((await post(`/me/proposals/${ids[1]}/withdraw`, {}, other.cookie)).status).toBe(404)
+    expect((await post(`/me/proposals/${ids[1]}/withdraw`, {}, proposer.cookie)).status).toBe(302)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM seal_proposals WHERE id = ?').bind(ids[1]).first('n')).toBe(0)
+  })
+})
