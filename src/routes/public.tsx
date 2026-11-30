@@ -572,7 +572,7 @@ publicRoutes.get('/species', async (c) => {
                 </div>
               </div>
               <p style="margin:0">{s.description}</p>
-              <span class="small" style="color:var(--accent-ink);font-weight:700">{label}</span>
+              <span class="small" style="margin-top:auto;color:var(--accent-ink);font-weight:700">{label}</span>
             </a>
           )
         })}
