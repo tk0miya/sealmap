@@ -22,7 +22,7 @@
       ...items.map((e) => {
         const li = document.createElement('li')
         const a = document.createElement('a')
-        a.href = (e.t === 'f' ? '/facilities/' : '/seals/') + e.slug
+        a.href = e.url
         const name = document.createElement('strong')
         name.textContent = e.name
         const sub = document.createElement('span')

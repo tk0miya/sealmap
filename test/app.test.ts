@@ -10,17 +10,25 @@ beforeEach(seed)
 
 describe('公開ページ', () => {
   it('主要なページが表示できる', async () => {
-    for (const path of ['/', '/map', '/facilities', '/facilities/kita-misaki', '/seals', '/seals/mizore', '/species', '/species/spotted-seal', '/search', '/about']) {
+    for (const path of ['/', '/map', '/facilities', '/facilities/kita-misaki', '/seals', '/seals/3', '/species', '/species/spotted-seal', '/search', '/about']) {
       const res = await get(path)
       expect(res.status, path).toBe(200)
     }
+    expect((await get('/seals/999')).status).toBe(404)
     expect((await get('/seals/nobody')).status).toBe(404)
   })
 
+  it('以前の個体の URL（/seals/<slug>）は、いまの URL へ移す', async () => {
+    await env.DB.prepare(`INSERT OR IGNORE INTO seal_slug_redirects (slug, seal_id) VALUES ('mizore', 3)`).run()
+    const res = await get('/seals/mizore')
+    expect(res.status).toBe(301)
+    expect(res.headers.get('location')).toBe('/seals/3')
+  })
+
   it('シェアされたときのために、ページごとの説明と URL・共通の画像を OGP で出す。クエリは URL から除く', async () => {
-    const html = await (await get('/seals/mizore?from=x')).text()
+    const html = await (await get('/seals/3?from=x')).text()
     expect(html).toContain('<meta property="og:title" content="みぞれ"/>')
-    expect(html).toContain('<meta property="og:url" content="https://sealmap.test/seals/mizore"/>')
+    expect(html).toContain('<meta property="og:url" content="https://sealmap.test/seals/3"/>')
     expect(html).toContain('<meta property="og:image" content="https://sealmap.test/img/ogp.png"/>')
     expect(html).toMatch(/<meta property="og:description" content="北のみさき海洋館で暮らす[^"]+"\/>/)
     const facility = await (await get('/facilities/kita-misaki')).text()
@@ -36,7 +44,7 @@ describe('公開ページ', () => {
   })
 
   it('個体ページに家族とこれまでの歩みを表示する', async () => {
-    const html = await (await get('/seals/mizore')).text()
+    const html = await (await get('/seals/3')).text()
     expect(html).toContain('ゴマ吉')
     expect(html).toContain('ふぶき')
     expect(html).toContain('つらら') // きょうだい
@@ -55,7 +63,7 @@ describe('公開ページ', () => {
       expect((await post('/admin/seals/90/residences', r, cookie)).status).toBe(302)
     }
     const html = await (await get('/seals?dead=1')).text()
-    const card = html.slice(html.indexOf('href="/seals/nagare"'), html.indexOf('</a>', html.indexOf('href="/seals/nagare"')))
+    const card = html.slice(html.indexOf('href="/seals/90"'), html.indexOf('</a>', html.indexOf('href="/seals/90"')))
     expect(card).toContain('永眠')
     expect(card).toContain('みなとシーパーク')
     expect(card).not.toContain('流氷の丘水族館')
@@ -102,9 +110,9 @@ describe('公開ページ', () => {
   })
 
   it('検索の索引に施設と個体を含める', async () => {
-    const index = await (await get('/api/search-index.json')).json<{ t: string; slug: string }[]>()
-    expect(index.some((e) => e.t === 'f' && e.slug === 'kita-misaki')).toBe(true)
-    expect(index.some((e) => e.t === 's' && e.slug === 'mizore')).toBe(true)
+    const index = await (await get('/api/search-index.json')).json<{ t: string; url: string }[]>()
+    expect(index.some((e) => e.t === 'f' && e.url === '/facilities/kita-misaki')).toBe(true)
+    expect(index.some((e) => e.t === 's' && e.url === '/seals/3')).toBe(true)
   })
 
   it('地図用の JSON に種と頭数を含める', async () => {
@@ -140,10 +148,10 @@ describe('ログインと権限', () => {
   })
 
   it('ログインしていない人にも推しや投稿のボタンを見せ、押すとログイン / 新規登録へ進む', async () => {
-    const seal = await (await get('/seals/mizore')).text()
+    const seal = await (await get('/seals/3')).text()
     expect(seal).toContain('ログイン / 新規登録')
-    expect(seal).toContain('href="/auth/login?next=%2Fseals%2Fmizore"')
-    expect(seal).toContain('href="/auth/login?next=%2Fme%2Fphotos%2Fnew%3Fseal%3Dmizore"')
+    expect(seal).toContain('href="/auth/login?next=%2Fseals%2F3"')
+    expect(seal).toContain('href="/auth/login?next=%2Fme%2Fphotos%2Fnew%3Fseal%3D3"')
     const facility = await (await get('/facilities/ryuhyo')).text()
     expect(facility).toContain('推し施設に登録')
     expect(facility).toContain('href="/auth/login?next=%2Fme%2Fvisits%2Fnew%3Ffacility%3Dryuhyo"')
@@ -171,7 +179,7 @@ describe('ログインと権限', () => {
   })
 
   it('Google ログインは state と nonce を付けて送り出す', async () => {
-    const res = await get('/auth/login?next=/seals/mizore')
+    const res = await get('/auth/login?next=/seals/3')
     const url = new URL(res.headers.get('location')!)
     expect(url.host).toBe('accounts.google.com')
     expect(url.searchParams.get('state')).toBeTruthy()
@@ -195,7 +203,7 @@ describe('管理：在籍履歴', () => {
     expect(ended.status).toBe(302)
     const moved = await post('/admin/seals/5/residences', { facility_id: '1', start_date: '2025-04', start_reason: 'transfer', end_date: '', end_reason: '' }, cookie)
     expect(moved.status).toBe(302)
-    const html = await (await get('/seals/nagisa')).text()
+    const html = await (await get('/seals/5')).text()
     expect(html).toContain('みなとシーパーク → 北のみさき海洋館')
     const latest = await env.DB.prepare('SELECT facility_id FROM residences WHERE seal_id = 5 AND is_latest = 1').all<{ facility_id: number }>()
     expect(latest.results).toEqual([{ facility_id: 1 }])
@@ -205,11 +213,11 @@ describe('管理：在籍履歴', () => {
     const { cookie } = await login({ admin: true })
     const res = await post(
       '/admin/seals/new',
-      { slug: 'umi', name: 'うみ', name_kana: 'うみ', species_id: '2', sex: 'female', birth_origin: 'wild', birth_date: '1994', birth_date_estimated: '1', death_date: '2026-10-28', father_id: '', mother_id: '' },
+      { name: 'うみ', name_kana: 'うみ', species_id: '2', sex: 'female', birth_origin: 'wild', birth_date: '1994', birth_date_estimated: '1', death_date: '2026-10-28', father_id: '', mother_id: '' },
       cookie,
     )
     expect(res.status).toBe(302)
-    const bad = await post('/admin/seals/new', { slug: 'x', name: 'x', species_id: '1', sex: 'male', birth_origin: 'unknown', birth_date: '2019-02-30' }, cookie)
+    const bad = await post('/admin/seals/new', { name: 'x', species_id: '1', sex: 'male', birth_origin: 'unknown', birth_date: '2019-02-30' }, cookie)
     expect(bad.status).toBe(400)
   })
 })
@@ -299,7 +307,7 @@ describe('写真の投稿', () => {
     const bytes = new Uint8Array(await obj!.arrayBuffer())
     expect(new TextDecoder().decode(bytes)).not.toContain('secret location')
     // 写っている子として登録され、個体ページに載る
-    expect(await (await get('/seals/mizore')).text()).toContain(`/photos/${ids[0]}/thumb`)
+    expect(await (await get('/seals/3')).text()).toContain(`/photos/${ids[0]}/thumb`)
     expect((await get(`/photos/${ids[0]}/thumb`)).status).toBe(200)
   })
 
@@ -352,8 +360,8 @@ describe('推し・コメント・退会', () => {
 
   it('個体へのコメントは投稿者だけが削除できる', async () => {
     const author = await login({ displayName: 'ごまふ推し' })
-    await post('/seals/mizore/comments', { body: '鼻先の白い点で分かります', visit_id: '' }, author.cookie)
-    expect(await (await get('/seals/mizore')).text()).toContain('鼻先の白い点で分かります')
+    await post('/seals/3/comments', { body: '鼻先の白い点で分かります', visit_id: '' }, author.cookie)
+    expect(await (await get('/seals/3')).text()).toContain('鼻先の白い点で分かります')
     const commentId = await env.DB.prepare('SELECT id FROM seal_comments WHERE user_id = ?').bind(author.id).first<number>('id')
     const other = await login()
     expect((await post(`/seal-comments/${commentId}/delete`, {}, other.cookie)).status).toBe(404)
@@ -450,32 +458,34 @@ describe('個体の登録提案', () => {
     const res = await post(
       `/admin/proposals/${pid}/approve`,
       {
-        name: 'しおん', name_kana: 'しおん', slug: 'shion-2024', species_id: '2', sex: 'female', birth_origin: 'captive',
+        name: 'しおん', name_kana: 'しおん', species_id: '2', sex: 'female', birth_origin: 'captive',
         birth_date: '2024-05-03', sources: 'https://example.com/arare', last_verified_on: '2026-11-29',
         facility_id: '4', start_date: '2024-05-03', start_reason: 'birth',
       },
       admin.cookie,
     )
     expect(res.status).toBe(302)
-    const html = await (await get('/seals/shion-2024')).text()
+    const sealId = await env.DB.prepare('SELECT seal_id FROM seal_proposals WHERE id = ?').bind(pid).first<number>('seal_id')
+    expect(res.headers.get('location')).toBe(`/admin/seals/${sealId}`)
+    const html = await (await get(`/seals/${sealId}`)).text()
     expect(html).toContain('かもめ浜水族館で暮らしています')
     expect(html).not.toContain('提案した人')
-    const latest = await env.DB.prepare(`SELECT COUNT(*) AS n FROM residences r JOIN seals s ON s.id = r.seal_id WHERE s.slug = 'shion-2024' AND r.is_latest = 1`).first('n')
+    const latest = await env.DB.prepare(`SELECT COUNT(*) AS n FROM residences r WHERE r.seal_id = ? AND r.is_latest = 1`).bind(sealId).first('n')
     expect(latest).toBe(1)
 
     const mine = await (await get('/me/proposals', proposer.cookie)).text()
     expect(mine).toContain('掲載されました')
-    expect(mine).toContain('href="/seals/shion-2024"')
+    expect(mine).toContain(`href="/seals/${sealId}"`)
 
     // 二度目の承認はできない
-    const twice = await post(`/admin/proposals/${pid}/approve`, { name: 'しおん', slug: 'shion-2', species_id: '2', sex: 'female', birth_origin: 'captive', facility_id: '4', start_reason: 'birth' }, admin.cookie)
+    const twice = await post(`/admin/proposals/${pid}/approve`, { name: 'しおん2', species_id: '2', sex: 'female', birth_origin: 'captive', facility_id: '4', start_reason: 'birth' }, admin.cookie)
     expect(twice.status).toBe(400)
-    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM seals WHERE slug = 'shion-2'`).first('n')).toBe(0)
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM seals WHERE name = 'しおん2'`).first('n')).toBe(0)
 
     // 提案者が退会しても、承認された個体は残る
     await post('/me/delete', { confirm: 'yes' }, proposer.cookie)
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM seal_proposals WHERE user_id = ?').bind(proposer.id).first('n')).toBe(0)
-    expect((await get('/seals/shion-2024')).status).toBe(200)
+    expect((await get(`/seals/${sealId}`)).status).toBe(200)
   })
 
   it('却下すると理由が提案者のマイページに出る。取り下げは承認待ちのうちだけできる', async () => {

@@ -33,7 +33,6 @@ export type Facility = {
 
 export type Seal = {
   id: number
-  slug: string
   name: string
   name_kana: string
   species_id: number
@@ -120,8 +119,13 @@ export async function getFacilityBySlug(db: D1Database, slug: string): Promise<F
   return db.prepare('SELECT * FROM facilities WHERE slug = ?').bind(slug).first<Facility>()
 }
 
-export async function getSealBySlug(db: D1Database, slug: string): Promise<SealSummary | null> {
-  return db.prepare(`${SEAL_SUMMARY_SQL} WHERE s.slug = ?`).bind(slug).first<SealSummary>()
+export async function getSeal(db: D1Database, id: number): Promise<SealSummary | null> {
+  return db.prepare(`${SEAL_SUMMARY_SQL} WHERE s.id = ?`).bind(id).first<SealSummary>()
+}
+
+/** 以前の個体の URL（/seals/<slug>）から、いまの個体の ID を引く */
+export async function sealIdByOldSlug(db: D1Database, slug: string): Promise<number | null> {
+  return db.prepare('SELECT seal_id FROM seal_slug_redirects WHERE slug = ?').bind(slug).first<number>('seal_id')
 }
 
 export async function listFacilities(db: D1Database): Promise<Facility[]> {
@@ -299,18 +303,18 @@ export async function familyOf(db: D1Database, seal: Seal): Promise<Family> {
 export async function recentlyUpdated(
   db: D1Database,
   limit = 5,
-): Promise<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; sp_slug: string; updated_at: string }[]> {
+): Promise<{ kind: 'facility' | 'seal'; url: string; name: string; sub: string; sp_slug: string; updated_at: string }[]> {
   const { results } = await db
     .prepare(
       `SELECT * FROM (
-         SELECT 'facility' AS kind, slug, name, '' AS sub, '' AS sp_slug, updated_at FROM facilities
+         SELECT 'facility' AS kind, '/facilities/' || slug AS url, name, '' AS sub, '' AS sp_slug, updated_at FROM facilities
          UNION ALL
-         SELECT 'seal' AS kind, s.slug, s.name, sp.name_ja AS sub, sp.slug AS sp_slug, s.updated_at
+         SELECT 'seal' AS kind, '/seals/' || s.id AS url, s.name, sp.name_ja AS sub, sp.slug AS sp_slug, s.updated_at
            FROM seals s JOIN species sp ON sp.id = s.species_id
        ) ORDER BY updated_at DESC LIMIT ?`,
     )
     .bind(limit)
-    .all<{ kind: 'facility' | 'seal'; slug: string; name: string; sub: string; sp_slug: string; updated_at: string }>()
+    .all<{ kind: 'facility' | 'seal'; url: string; name: string; sub: string; sp_slug: string; updated_at: string }>()
   return results
 }
 
@@ -328,14 +332,14 @@ export async function birthdaysOn(db: D1Database, today = todayJst()): Promise<S
 }
 
 /** 検索用の索引。施設と個体だけを対象にブラウザで絞り込む */
-export async function searchIndex(db: D1Database): Promise<{ t: 'f' | 's'; slug: string; name: string; kana: string; sub: string; icon?: string }[]> {
+export async function searchIndex(db: D1Database): Promise<{ t: 'f' | 's'; url: string; name: string; kana: string; sub: string; icon?: string }[]> {
   const facilities = await listFacilities(db)
   const seals = await listSeals(db, { includeDead: true })
   return [
-    ...facilities.map((f) => ({ t: 'f' as const, slug: f.slug, name: f.name, kana: f.name_kana, sub: prefectureName(f.prefecture_code) })),
+    ...facilities.map((f) => ({ t: 'f' as const, url: `/facilities/${f.slug}`, name: f.name, kana: f.name_kana, sub: prefectureName(f.prefecture_code) })),
     ...seals.map((s) => ({
       t: 's' as const,
-      slug: s.slug,
+      url: `/seals/${s.id}`,
       name: s.name,
       kana: s.name_kana,
       icon: speciesIconUrl(s.species_slug),
@@ -562,17 +566,15 @@ export type SealProposal = {
 export type SealProposalView = SealProposal & {
   species_name: string
   facility_name: string
-  seal_slug: string | null
   proposer_name: string | null
 }
 
 const PROPOSAL_VIEW_SQL = `
-  SELECT p.*, sp.name_ja AS species_name, f.name AS facility_name, s.slug AS seal_slug, u.display_name AS proposer_name
+  SELECT p.*, sp.name_ja AS species_name, f.name AS facility_name, u.display_name AS proposer_name
     FROM seal_proposals p
     JOIN species sp ON sp.id = p.species_id
     JOIN facilities f ON f.id = p.facility_id
-    JOIN users u ON u.id = p.user_id
-    LEFT JOIN seals s ON s.id = p.seal_id`
+    JOIN users u ON u.id = p.user_id`
 
 export async function proposalsOf(db: D1Database, userId: number): Promise<SealProposalView[]> {
   const { results } = await db.prepare(`${PROPOSAL_VIEW_SQL} WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC`).bind(userId).all<SealProposalView>()

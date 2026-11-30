@@ -59,7 +59,7 @@ publicRoutes.get('/', async (c) => {
               <li class="with-icon">
                 {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
                 <span>
-                <a href={r.kind === 'facility' ? `/facilities/${r.slug}` : `/seals/${r.slug}`}>{r.name}</a>
+                <a href={r.url}>{r.name}</a>
                 <div class="small muted">
                   {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
                 </div>
@@ -296,7 +296,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           <ul class="list">
             {past.map((s) => (
               <li class="head-row">
-                <span class="with-icon"><SpeciesIcon slug={s.species_slug} size={32} name={s.species_name} class="faded" /><span><a href={`/seals/${s.slug}`}><strong>{s.name}</strong></a> <span class="small muted">{s.species_name}</span></span></span>
+                <span class="with-icon"><SpeciesIcon slug={s.species_slug} size={32} name={s.species_name} class="faded" /><span><a href={`/seals/${s.id}`}><strong>{s.name}</strong></a> <span class="small muted">{s.species_name}</span></span></span>
                 <span class="small muted">
                   {s.end_date ? `${formatPartialDate(s.end_date)} ${END_REASON[s.end_reason ?? 'other']}` : `${formatPartialDate(s.death_date)} 死亡`}
                 </span>
@@ -395,10 +395,10 @@ function sealDescription(seal: q.SealSummary, today: string): string {
   return head + excerpt(seal.description)
 }
 
-publicRoutes.get('/seals/:slug', async (c) => {
+publicRoutes.get('/seals/:id{[0-9]+}', async (c) => {
   const db = c.env.DB
   const user = c.get('user')
-  const seal = await q.getSealBySlug(db, c.req.param('slug'))
+  const seal = await q.getSeal(db, Number(c.req.param('id')))
   if (!seal) return c.notFound()
   const today = todayJst()
   const [family, residences, photos, comments, favorite, myVisits] = await Promise.all([
@@ -412,7 +412,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
   const birthPlace = residences.find((r) => r.start_reason === 'birth')
   const timeline = buildTimeline(seal, residences)
   const FamilyLink = ({ s, role, self }: { s: q.SealSummary; role: string; self?: boolean }) => (
-    <a href={`/seals/${s.slug}`} class={self ? 'self' : undefined}>
+    <a href={`/seals/${s.id}`} class={self ? 'self' : undefined}>
       <SpeciesIcon slug={s.species_slug} size={40} name={s.species_name} />
       <span>{role}</span>
       <strong>{s.name}</strong>
@@ -425,7 +425,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
       <div class="row">
         <section class="side stack" style="flex-basis:360px">
           <PhotoGrid photos={photos.slice(0, 6)} />
-          <a class="btn secondary" href={user ? `/me/photos/new?seal=${seal.slug}` : loginHref(`/me/photos/new?seal=${seal.slug}`)}>写真を投稿</a>
+          <a class="btn secondary" href={user ? `/me/photos/new?seal=${seal.id}` : loginHref(`/me/photos/new?seal=${seal.id}`)}>写真を投稿</a>
         </section>
         <section class="main stack">
           <div class="tags">
@@ -448,8 +448,8 @@ publicRoutes.get('/seals/:slug', async (c) => {
             <dt>生まれ</dt><dd>{birthPlace ? <a href={`/facilities/${birthPlace.facility_slug}`}>{birthPlace.facility_name}</a> : BIRTH_ORIGIN[seal.birth_origin]}</dd>
           </dl>
           {seal.description && <p style="margin:0;white-space:pre-line">{seal.description}</p>}
-          <div><FavoriteButton action={`/favorites/seals/${seal.id}`} on={favorite} label="推し" loginNext={user ? undefined : `/seals/${seal.slug}`} /></div>
-          {!user && <LoginNote next={`/seals/${seal.slug}`} can="推しの登録・写真の投稿・コメントができます" />}
+          <div><FavoriteButton action={`/favorites/seals/${seal.id}`} on={favorite} label="推し" loginNext={user ? undefined : `/seals/${seal.id}`} /></div>
+          {!user && <LoginNote next={`/seals/${seal.id}`} can="推しの登録・写真の投稿・コメントができます" />}
         </section>
       </div>
 
@@ -509,7 +509,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
       <section class="card" aria-labelledby="cm-h">
         <h2 id="cm-h">みんなのコメント <span class="small muted">{comments.length} 件</span></h2>
         {user ? (
-          <form method="post" action={`/seals/${seal.slug}/comments`} class="form" style="background:var(--bg);padding:16px;border-radius:12px">
+          <form method="post" action={`/seals/${seal.id}/comments`} class="form" style="background:var(--bg);padding:16px;border-radius:12px">
             <label class="field">コメント
               <textarea name="body" rows={3} required maxlength={1000} placeholder="会いに行った感想や、見分け方のコツなど"></textarea>
             </label>
@@ -525,7 +525,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
             <span class="small muted">投稿は即時に公開されます。ルールに合わない投稿は管理者が非表示にすることがあります。</span>
           </form>
         ) : (
-          <p class="muted"><a href={loginHref(`/seals/${seal.slug}#cm-h`)}>{LOGIN_LABEL}</a>するとコメントできます。</p>
+          <p class="muted"><a href={loginHref(`/seals/${seal.id}#cm-h`)}>{LOGIN_LABEL}</a>するとコメントできます。</p>
         )}
         {comments.map((cm) => (
           <article class="comment">
@@ -550,6 +550,12 @@ publicRoutes.get('/seals/:slug', async (c) => {
       <Sources sources={seal.sources} verified={seal.last_verified_on} />
     </Layout>,
   )
+})
+
+// 以前の個体の URL（/seals/<slug>）。シェアされたリンクが切れないよう、いまの URL へ移す
+publicRoutes.get('/seals/:slug', async (c) => {
+  const id = await q.sealIdByOldSlug(c.env.DB, c.req.param('slug'))
+  return id ? c.redirect(`/seals/${id}`, 301) : c.notFound()
 })
 
 publicRoutes.get('/species', async (c) => {
