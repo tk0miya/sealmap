@@ -80,10 +80,11 @@ export function photoUrl(id: string, size: 'full' | 'thumb') {
   return `/photos/${id}/${size}`
 }
 
+/** タップすると拡大表示する（PhotoStrip も同じ）。使うページでは /js/lightbox.js を読み込む */
 export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
   if (photos.length === 0) return <p class="empty">まだ写真がありません。</p>
   return (
-    <div class="photo-grid">
+    <div class="photo-grid" data-lightbox>
       {photos.map((p) => (
         <figure>
           <a href={photoUrl(p.id, 'full')}>
@@ -101,7 +102,7 @@ export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
 /** 写真を横に並べ、スワイプやスクロールで送る帯。ページの上のほうに置き、ファーストビューで写真を見せる */
 export function PhotoStrip({ photos }: { photos: PhotoView[] }) {
   return (
-    <div class="photo-strip" role="region" aria-label="投稿された写真" tabindex={0}>
+    <div class="photo-strip" data-lightbox role="region" aria-label="投稿された写真" tabindex={0}>
       {photos.map((p) => (
         <figure>
           <a href={photoUrl(p.id, 'full')}>
