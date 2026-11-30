@@ -591,6 +591,10 @@ export async function listProposals(db: D1Database, limit = 100): Promise<SealPr
   return results
 }
 
+export async function countPendingProposals(db: D1Database): Promise<number> {
+  return (await db.prepare(`SELECT COUNT(*) AS n FROM seal_proposals WHERE status = 'pending'`).first<number>('n')) ?? 0
+}
+
 export async function getProposal(db: D1Database, id: number): Promise<SealProposalView | null> {
   return db.prepare(`${PROPOSAL_VIEW_SQL} WHERE p.id = ?`).bind(id).first<SealProposalView>()
 }
