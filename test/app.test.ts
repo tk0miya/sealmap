@@ -47,7 +47,7 @@ describe('公開ページ', () => {
 
   it('永眠した個体のカードには、最後にいた施設を表示する', async () => {
     const { cookie } = await login({ admin: true })
-    await env.DB.prepare(`INSERT INTO seals (id, slug, name, name_kana, species_id, sex, birth_date, death_date) VALUES (90, 'nagare', 'ながれ', 'ながれ', 1, 'female', '2000', '2025-08-01')`).run()
+    await env.DB.prepare(`INSERT INTO seals (id, name, name_kana, species_id, sex, birth_date, death_date) VALUES (90, 'ながれ', 'ながれ', 1, 'female', '2000', '2025-08-01')`).run()
     // 管理画面から在籍履歴を登録すると、最新の在籍履歴の印が付け直される
     for (const r of [
       { facility_id: '2', start_date: '2000', start_reason: 'birth', end_date: '2010-04-01', end_reason: 'transfer' },

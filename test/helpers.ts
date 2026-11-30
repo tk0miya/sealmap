@@ -19,12 +19,12 @@ export async function seed() {
     // 施設が飼育している種。かもめ浜は個体が未登録
     db.prepare(`INSERT INTO facility_species (facility_id, species_id) VALUES (1, 1), (2, 1), (3, 2), (4, 2)`),
     db.prepare(
-      `INSERT INTO seals (id, slug, name, name_kana, species_id, sex, birth_date, father_id, mother_id)
-       VALUES (1, 'gomakichi', 'ゴマ吉', 'ごまきち', 1, 'male', '2014-11-29', NULL, NULL),
-              (2, 'fubuki', 'ふぶき', 'ふぶき', 1, 'female', '2012', NULL, NULL),
-              (3, 'mizore', 'みぞれ', 'みぞれ', 1, 'female', '2019-04-12', 1, 2),
-              (4, 'tsurara', 'つらら', 'つらら', 1, 'female', '2021-05-01', 1, 2),
-              (5, 'nagisa', 'なぎさ', 'なぎさ', 2, 'female', '2017-03', NULL, NULL)`,
+      `INSERT INTO seals (id, name, name_kana, species_id, sex, birth_date, father_id, mother_id)
+       VALUES (1, 'ゴマ吉', 'ごまきち', 1, 'male', '2014-11-29', NULL, NULL),
+              (2, 'ふぶき', 'ふぶき', 1, 'female', '2012', NULL, NULL),
+              (3, 'みぞれ', 'みぞれ', 1, 'female', '2019-04-12', 1, 2),
+              (4, 'つらら', 'つらら', 1, 'female', '2021-05-01', 1, 2),
+              (5, 'なぎさ', 'なぎさ', 2, 'female', '2017-03', NULL, NULL)`,
     ),
     db.prepare(
       `INSERT INTO residences (seal_id, facility_id, start_date, end_date, start_reason, end_reason)

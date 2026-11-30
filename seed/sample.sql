@@ -13,23 +13,23 @@ INSERT INTO facilities (id, slug, name, name_kana, kind, prefecture_code, addres
 INSERT INTO facility_species (facility_id, species_id) VALUES
   (1, 1), (1, 4), (2, 1), (2, 2), (3, 3), (4, 6), (5, 2), (5, 5), (6, 1), (6, 3), (7, 1), (8, 1), (8, 2);
 
-INSERT INTO seals (id, slug, name, name_kana, species_id, sex, birth_date, birth_date_estimated, birth_origin, death_date, father_id, mother_id, description) VALUES
-  (1, 'gomakichi', 'ゴマ吉', 'ごまきち', 1, 'male', '2014-11-29', 0, 'captive', NULL, NULL, NULL, '大きな体と太い首。 群れのリーダー格。'),
-  (2, 'fubuki', 'ふぶき', 'ふぶき', 1, 'female', '2012', 1, 'wild', NULL, NULL, NULL, ''),
-  (3, 'mizore', 'みぞれ', 'みぞれ', 1, 'female', '2019-04-12', 0, 'captive', NULL, 1, 2, '鼻先に白い斑点。右の後ろひれに小さな切れ込み。 おっとりしていて、水中窓の前で寝ていることが多い。'),
-  (4, 'tsurara', 'つらら', 'つらら', 1, 'female', '2021-05-01', 0, 'captive', NULL, 1, 2, ''),
-  (5, 'yukimaru', 'ゆきまる', 'ゆきまる', 1, 'male', '2011-03-20', 0, 'captive', NULL, NULL, NULL, ''),
-  (6, 'arare', 'あられ', 'あられ', 1, 'female', '2024-03-02', 0, 'captive', NULL, 5, 3, ''),
-  (7, 'kohaku', 'こはく', 'こはく', 1, 'male', '2026-03-14', 0, 'captive', NULL, 5, 3, ''),
-  (8, 'namihei', 'なみへい', 'なみへい', 2, 'male', '2015-06', 0, 'captive', NULL, NULL, NULL, '濃い色の体。'),
-  (9, 'umi', 'うみ', 'うみ', 2, 'female', '1994', 1, 'wild', '2026-10-28', NULL, NULL, ''),
-  (10, 'popura', 'ぽぷら', 'ぽぷら', 3, 'female', '2021-11-29', 0, 'captive', NULL, NULL, NULL, ''),
-  (11, 'higejii', 'ひげじい', 'ひげじい', 4, 'male', '2008', 1, 'wild', NULL, NULL, NULL, '長い白いひげ。'),
-  (12, 'marimo', 'まりも', 'まりも', 5, 'female', '2020-06-05', 0, 'captive', NULL, NULL, NULL, ''),
-  (13, 'konbu', 'こんぶ', 'こんぶ', 1, 'male', '2017-02-10', 0, 'captive', NULL, NULL, NULL, ''),
-  (14, 'nagisa', 'なぎさ', 'なぎさ', 2, 'female', '2017-11-29', 0, 'captive', NULL, NULL, NULL, ''),
-  (15, 'shiro', 'しろ', 'しろ', 6, 'male', '2016', 1, 'captive', NULL, NULL, NULL, ''),
-  (16, 'sango', 'さんご', 'さんご', 1, 'female', '2018-07-07', 0, 'captive', NULL, NULL, NULL, '');
+INSERT INTO seals (id, name, name_kana, species_id, sex, birth_date, birth_date_estimated, birth_origin, death_date, father_id, mother_id, description) VALUES
+  (1, 'ゴマ吉', 'ごまきち', 1, 'male', '2014-11-29', 0, 'captive', NULL, NULL, NULL, '大きな体と太い首。 群れのリーダー格。'),
+  (2, 'ふぶき', 'ふぶき', 1, 'female', '2012', 1, 'wild', NULL, NULL, NULL, ''),
+  (3, 'みぞれ', 'みぞれ', 1, 'female', '2019-04-12', 0, 'captive', NULL, 1, 2, '鼻先に白い斑点。右の後ろひれに小さな切れ込み。 おっとりしていて、水中窓の前で寝ていることが多い。'),
+  (4, 'つらら', 'つらら', 1, 'female', '2021-05-01', 0, 'captive', NULL, 1, 2, ''),
+  (5, 'ゆきまる', 'ゆきまる', 1, 'male', '2011-03-20', 0, 'captive', NULL, NULL, NULL, ''),
+  (6, 'あられ', 'あられ', 1, 'female', '2024-03-02', 0, 'captive', NULL, 5, 3, ''),
+  (7, 'こはく', 'こはく', 1, 'male', '2026-03-14', 0, 'captive', NULL, 5, 3, ''),
+  (8, 'なみへい', 'なみへい', 2, 'male', '2015-06', 0, 'captive', NULL, NULL, NULL, '濃い色の体。'),
+  (9, 'うみ', 'うみ', 2, 'female', '1994', 1, 'wild', '2026-10-28', NULL, NULL, ''),
+  (10, 'ぽぷら', 'ぽぷら', 3, 'female', '2021-11-29', 0, 'captive', NULL, NULL, NULL, ''),
+  (11, 'ひげじい', 'ひげじい', 4, 'male', '2008', 1, 'wild', NULL, NULL, NULL, '長い白いひげ。'),
+  (12, 'まりも', 'まりも', 5, 'female', '2020-06-05', 0, 'captive', NULL, NULL, NULL, ''),
+  (13, 'こんぶ', 'こんぶ', 1, 'male', '2017-02-10', 0, 'captive', NULL, NULL, NULL, ''),
+  (14, 'なぎさ', 'なぎさ', 2, 'female', '2017-11-29', 0, 'captive', NULL, NULL, NULL, ''),
+  (15, 'しろ', 'しろ', 6, 'male', '2016', 1, 'captive', NULL, NULL, NULL, ''),
+  (16, 'さんご', 'さんご', 1, 'female', '2018-07-07', 0, 'captive', NULL, NULL, NULL, '');
 
 INSERT INTO residences (seal_id, facility_id, start_date, end_date, start_reason, end_reason) VALUES
   (1, 1, '2014-11-29', NULL, 'birth', NULL),
