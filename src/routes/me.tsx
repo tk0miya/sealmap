@@ -4,7 +4,7 @@ import { currentUser, logout, requireUser, safeNext } from '../lib/auth'
 import { formatPartialDate, todayJst } from '../lib/dates'
 import { stripJpegMetadata } from '../lib/exif'
 import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from '../lib/form'
-import { SEX } from '../lib/labels'
+import { PROPOSAL_BIRTH_ORIGINS, SEX } from '../lib/labels'
 import { prefectureName } from '../lib/prefectures'
 import * as q from '../lib/queries'
 import { Breadcrumb, FacilityCard, joinLabels, photoUrl, SealCard, SpeciesIcon, sealCountLabel } from '../views/components'
@@ -708,10 +708,32 @@ async function proposalFormPage(
   opts: { form?: Form; error?: string; candidates?: Candidate[]; status?: 200 | 400 } = {},
 ) {
   const db = c.env.DB
-  const [species, kept] = await Promise.all([q.listSpecies(db), q.facilitySpecies(db, f.id)])
+  const [species, kept, seals] = await Promise.all([q.listSpecies(db), q.facilitySpecies(db, f.id), q.listSeals(db, { includeDead: true })])
   const { form, candidates } = opts
   // 飼育している種が1つだけなら、はじめから選んでおく
   const selectedSpecies = fv(form, 'species_id') || (kept.length === 1 ? String(kept[0].species_id) : '')
+  const birthOrigin: Record<(typeof PROPOSAL_BIRTH_ORIGINS)[number], string> = {
+    captive_here: `${f.name}で生まれた`,
+    captive: 'ほかの施設で生まれた',
+    wild: '野生で生まれた（保護されたなど）',
+    unknown: '分からない',
+  }
+  // 親は登録済みの個体から選ぶ。亡くなった子やほかの施設の子も親になりうるので、すべての個体を種ごとに並べる
+  const parentSelect = (name: 'father_id' | 'mother_id', sex: string) => (
+    <select name={name}>
+      <option value="">分からない・掲載されていない</option>
+      {species.map((sp) => {
+        const list = seals.filter((x) => x.species_id === sp.id && (x.sex === sex || x.sex === 'unknown'))
+        return list.length > 0 && (
+          <optgroup label={sp.name_ja}>
+            {list.map((x) => (
+              <option value={String(x.id)} selected={fv(form, name) === String(x.id)}>{x.name}（{x.death_date ? '永眠' : (x.facility_name ?? '施設不明')}）</option>
+            ))}
+          </optgroup>
+        )
+      })}
+    </select>
+  )
   return c.html(
     <Layout title={`${f.name}の個体の登録を提案`} user={currentUser(c)} nav="me">
       <a href={`/facilities/${f.slug}`}>← {f.name}</a>
@@ -757,7 +779,18 @@ async function proposalFormPage(
             <span class="hint">分かるところまでで構いません（例：2019、2019-04）</span>
           </label>
           <label class="check"><input type="checkbox" name="birth_date_estimated" value="1" checked={fv(form, 'birth_date_estimated') === '1'} /> 生年月日は推定</label>
-          <label class="check full"><input type="checkbox" name="born_here" value="1" checked={fv(form, 'born_here') === '1'} /> {f.name}で生まれた</label>
+          <label class="field">生まれ
+            <select name="birth_origin">
+              {PROPOSAL_BIRTH_ORIGINS.map((k) => <option value={k} selected={(fv(form, 'birth_origin') || 'unknown') === k}>{birthOrigin[k]}</option>)}
+            </select>
+          </label>
+          <label class="field">父（任意）{parentSelect('father_id', 'male')}</label>
+          <label class="field">母（任意）{parentSelect('mother_id', 'female')}</label>
+          <p class="small muted full" style="margin:0">親がまだ掲載されていないときは、管理者へのメモに書いてください</p>
+          <label class="field full">紹介（任意）
+            <textarea name="description" rows={3} maxlength={2000}>{fv(form, 'description')}</textarea>
+            <span class="hint">見分け方、性格、エピソードなど。施設の文章をそのまま写さず、自分の言葉で書いてください</span>
+          </label>
           <label class="field full">出典
             <textarea name="sources" rows={3} required maxlength={4000}>{fv(form, 'sources')}</textarea>
             <span class="hint">施設の公式サイトや公式 SNS など、この子が紹介されているページの URL を書いてください</span>
@@ -780,6 +813,9 @@ async function readProposal(db: D1Database, form: Form) {
   if (!sp) throw new FormError('種が見つかりません')
   const birth = partialDate(form, 'birth_date', '生年月日')
   if (birth && birth > todayJst()) throw new FormError('生年月日に未来の日付は指定できません')
+  const fatherId = await parent(db, form, 'father_id', 'male', '父')
+  const motherId = await parent(db, form, 'mother_id', 'female', '母')
+  if (fatherId !== null && fatherId === motherId) throw new FormError('父と母に同じ個体は選べません')
   return {
     name: text(form, 'name', { required: true, max: 50, label: '名前' }),
     name_kana: text(form, 'name_kana', { max: 50, label: '読み' }),
@@ -787,10 +823,22 @@ async function readProposal(db: D1Database, form: Form) {
     sex: oneOf(form, 'sex', ['male', 'female', 'unknown'] as const, '性別'),
     birth_date: birth,
     birth_date_estimated: text(form, 'birth_date_estimated') === '1' ? 1 : 0,
-    born_here: text(form, 'born_here') === '1' ? 1 : 0,
+    birth_origin: oneOf(form, 'birth_origin', PROPOSAL_BIRTH_ORIGINS, '生まれ'),
+    father_id: fatherId,
+    mother_id: motherId,
+    description: text(form, 'description', { max: 2000, label: '紹介' }),
     sources: text(form, 'sources', { required: true, max: 4000, label: '出典' }),
     note: text(form, 'note', { max: 2000, label: '管理者へのメモ' }),
   }
+}
+
+/** 提案の親。登録済みの個体のうち、その性別か性別不明の子だけを選べる */
+async function parent(db: D1Database, form: Form, key: 'father_id' | 'mother_id', sex: 'male' | 'female', label: string): Promise<number | null> {
+  const id = optionalInt(form, key)
+  if (!id) return null
+  const found = await db.prepare(`SELECT id FROM seals WHERE id = ? AND sex IN (?, 'unknown')`).bind(id, sex).first('id')
+  if (!found) throw new FormError(`${label}に選んだ個体が見つかりません`)
+  return id
 }
 
 meRoutes.get('/facilities/:slug/proposals/new', async (c) => {
@@ -818,10 +866,14 @@ meRoutes.post('/facilities/:slug/proposals', async (c) => {
     }
     await db
       .prepare(
-        `INSERT INTO seal_proposals (user_id, name, name_kana, species_id, sex, birth_date, birth_date_estimated, facility_id, born_here, sources, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO seal_proposals (user_id, name, name_kana, species_id, sex, birth_date, birth_date_estimated, facility_id,
+                                     birth_origin, father_id, mother_id, description, sources, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(currentUser(c).id, p.name, p.name_kana, p.species_id, p.sex, p.birth_date, p.birth_date_estimated, f.id, p.born_here, p.sources, p.note)
+      .bind(
+        currentUser(c).id, p.name, p.name_kana, p.species_id, p.sex, p.birth_date, p.birth_date_estimated, f.id,
+        p.birth_origin, p.father_id, p.mother_id, p.description, p.sources, p.note,
+      )
       .run()
   } catch (e) {
     if (e instanceof FormError) return proposalFormPage(c, f, { form, error: e.message, status: 400 })

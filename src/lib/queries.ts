@@ -548,8 +548,11 @@ export type SealProposal = {
   birth_date: string | null
   birth_date_estimated: number
   facility_id: number
-  /** いまいる施設で生まれたなら 1。0 は「分からない」 */
-  born_here: number
+  /** captive_here は提案した施設（いまいる施設）で生まれたこと。captive はほかの施設で生まれたこと */
+  birth_origin: 'captive_here' | 'captive' | 'wild' | 'unknown'
+  father_id: number | null
+  mother_id: number | null
+  description: string
   sources: string
   note: string
   review_note: string
@@ -562,14 +565,19 @@ export type SealProposalView = SealProposal & {
   species_name: string
   facility_name: string
   proposer_name: string | null
+  father_name: string | null
+  mother_name: string | null
 }
 
 const PROPOSAL_VIEW_SQL = `
-  SELECT p.*, sp.name_ja AS species_name, f.name AS facility_name, u.display_name AS proposer_name
+  SELECT p.*, sp.name_ja AS species_name, f.name AS facility_name, u.display_name AS proposer_name,
+         fa.name AS father_name, mo.name AS mother_name
     FROM seal_proposals p
     JOIN species sp ON sp.id = p.species_id
     JOIN facilities f ON f.id = p.facility_id
-    JOIN users u ON u.id = p.user_id`
+    JOIN users u ON u.id = p.user_id
+    LEFT JOIN seals fa ON fa.id = p.father_id
+    LEFT JOIN seals mo ON mo.id = p.mother_id`
 
 export async function proposalsOf(db: D1Database, userId: number): Promise<SealProposalView[]> {
   const { results } = await db.prepare(`${PROPOSAL_VIEW_SQL} WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC`).bind(userId).all<SealProposalView>()
