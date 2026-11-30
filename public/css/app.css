@@ -163,8 +163,8 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .map-fullscreen-button svg { width: 22px; height: 22px; }
 .map-info-title { align-self: center; font-weight: 700; font-size: 16px; }
 .map-info-body { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-.pin-dot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; background: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transform: translateY(50%); }
-.pin-dot svg { width: 18px; height: 18px; }
+.pin-dot { width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transform: translateY(50%); }
+.pin-dot img { display: block; width: 24px; height: 24px; }
 /* 下の尖りの先が地点を指す（マーカーは下端中央が地点になる） */
 .pin-face { position: relative; width: 42px; height: 42px; box-sizing: border-box; margin-bottom: 9px; border-radius: 50%; border: 3px solid var(--accent); background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3); }
 .pin-face::after { content: ''; position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 0; border-top: 10px solid var(--accent); }
