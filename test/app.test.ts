@@ -300,8 +300,12 @@ describe('写真の投稿', () => {
     const bytes = new Uint8Array(await obj!.arrayBuffer())
     expect(new TextDecoder().decode(bytes)).not.toContain('secret location')
     // 写っている子として登録され、個体ページに載る
-    expect(await (await get('/seals/3')).text()).toContain(`/photos/${ids[0]}/thumb`)
+    const sealPage = await (await get('/seals/3')).text()
+    expect(sealPage).toContain(`/photos/${ids[0]}/thumb`)
     expect((await get(`/photos/${ids[0]}/thumb`)).status).toBe(200)
+    // 写真の一覧は拡大表示の対象になり、そのスクリプトを読み込む
+    expect(sealPage).toContain('data-lightbox')
+    expect(sealPage).toContain('src="/js/lightbox.js"')
   })
 
   it('他人の訪問には写真を付けられない', async () => {

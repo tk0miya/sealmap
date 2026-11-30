@@ -199,7 +199,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
     user ? q.visitsOf(db, user.id).then((vs) => vs.filter((v) => v.facility_id === f.id)) : Promise.resolve([]),
   ])
   return c.html(
-    <Layout title={f.name} description={facilityDescription(f, kept, current.length)} url={canonicalUrl(c)} user={user} nav="facilities" maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
+    <Layout title={f.name} description={facilityDescription(f, kept, current.length)} url={canonicalUrl(c)} user={user} nav="facilities" maps={mapsConfig(c.env)} scripts={['/js/map.js', '/js/lightbox.js']}>
       <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: '施設一覧', href: '/facilities' }, { label: f.name }]} />
       <div class="row">
         <section class="main stack">
@@ -421,7 +421,7 @@ publicRoutes.get('/seals/:id{[0-9]+}', async (c) => {
     </a>
   )
   return c.html(
-    <Layout title={seal.name} description={sealDescription(seal, today)} url={canonicalUrl(c)} user={user} nav="seals">
+    <Layout title={seal.name} description={sealDescription(seal, today)} url={canonicalUrl(c)} user={user} nav="seals" scripts={['/js/lightbox.js']}>
       <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: '個体一覧', href: '/seals' }, { label: seal.name }]} />
       <div class="row">
         <section class="side stack" style="flex-basis:360px">
