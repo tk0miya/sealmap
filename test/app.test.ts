@@ -342,6 +342,37 @@ describe('写真の投稿', () => {
     expect(res.status).toBe(400)
   })
 
+  it('投稿したあとで、写っている子を付け替えられる', async () => {
+    const owner = await login()
+    // 流氷の丘水族館の 2026-10-01 にいたのはゴマ吉・ふぶき・つらら。みぞれはもういない
+    const res = await upload(owner.cookie, { visit_id: 'new', new_facility_id: '2', new_visited_on: '2026-10-01', consent: 'yes' })
+    const id = (await res.json<{ ids: string[] }>()).ids[0]
+    expect(await (await get('/me', owner.cookie)).text()).toContain(`/me/photos/${id}/edit`)
+
+    // 候補はその日にいた子。候補にない子が付いていても、外せるように選択肢に残す
+    const page = await (await get(`/me/photos/${id}/edit`, owner.cookie)).text()
+    for (const name of ['ゴマ吉', 'ふぶき', 'つらら', 'みぞれ']) expect(page).toContain(name)
+    expect(page).toMatch(/value="3" checked/)
+
+    const tagged = async () =>
+      (await env.DB.prepare('SELECT seal_id FROM photo_seals WHERE photo_id = ? ORDER BY seal_id').bind(id).all<{ seal_id: number }>()).results.map((r) => r.seal_id)
+    const form = new URLSearchParams([['seal_id', '1'], ['seal_id', '4'], ['seal_id', '999']])
+    expect((await post(`/me/photos/${id}/seals`, form, owner.cookie)).status).toBe(302)
+    expect(await tagged()).toEqual([1, 4])
+    expect(await (await get('/seals/3')).text()).not.toContain(`/photos/${id}/thumb`)
+    expect(await (await get('/seals/4')).text()).toContain(`/photos/${id}/thumb`)
+
+    // すべて外すこともできる
+    await post(`/me/photos/${id}/seals`, {}, owner.cookie)
+    expect(await tagged()).toEqual([])
+
+    // 他人の写真は編集できない
+    const other = await login()
+    expect((await get(`/me/photos/${id}/edit`, other.cookie)).status).toBe(404)
+    expect((await post(`/me/photos/${id}/seals`, { seal_id: '2' }, other.cookie)).status).toBe(404)
+    expect(await tagged()).toEqual([])
+  })
+
   it('非表示にした写真は本人と管理者以外には見えない', async () => {
     const owner = await login()
     const res = await upload(owner.cookie, { visit_id: 'new', new_facility_id: '2', new_visited_on: '2026-10-01', consent: 'yes' })

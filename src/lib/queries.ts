@@ -489,6 +489,45 @@ export async function photosOfSeal(db: D1Database, sealId: number, limit = 24): 
   return results
 }
 
+export async function getPhoto(
+  db: D1Database,
+  id: string,
+): Promise<{ id: string; user_id: number; facility_id: number; facility_name: string; visited_on: string } | null> {
+  return db
+    .prepare(
+      `SELECT p.id, p.user_id, v.facility_id, f.name AS facility_name, v.visited_on
+         FROM photos p JOIN visits v ON v.id = p.visit_id JOIN facilities f ON f.id = v.facility_id
+        WHERE p.id = ?`,
+    )
+    .bind(id)
+    .first()
+}
+
+/** 写真に写っている個体 */
+export async function sealsInPhoto(db: D1Database, photoId: string): Promise<{ id: number; name: string }[]> {
+  const { results } = await db
+    .prepare('SELECT s.id, s.name FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE ps.photo_id = ? ORDER BY s.name_kana')
+    .bind(photoId)
+    .all<{ id: number; name: string }>()
+  return results
+}
+
+/** その日にその施設にいた個体（写真に写っている子の候補） */
+export async function sealsAt(db: D1Database, facilityId: number, on: string): Promise<{ id: number; name: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.name FROM residences r JOIN seals s ON s.id = r.seal_id
+        WHERE r.facility_id = ?1
+          AND (r.start_date IS NULL OR substr(?2, 1, length(r.start_date)) >= r.start_date)
+          AND (r.end_date IS NULL OR substr(?2, 1, length(r.end_date)) <= r.end_date)
+          AND (s.death_date IS NULL OR substr(?2, 1, length(s.death_date)) <= s.death_date)
+        ORDER BY s.name_kana`,
+    )
+    .bind(facilityId, on)
+    .all<{ id: number; name: string }>()
+  return results
+}
+
 export async function photosOfUser(db: D1Database, userId: number): Promise<PhotoView[]> {
   const { results } = await db.prepare(`${PHOTO_SQL} WHERE p.user_id = ? ORDER BY p.created_at DESC`).bind(userId).all<PhotoView>()
   return results
