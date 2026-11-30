@@ -552,12 +552,6 @@ publicRoutes.get('/seals/:id{[0-9]+}', async (c) => {
   )
 })
 
-// 以前の個体の URL（/seals/<slug>）。シェアされたリンクが切れないよう、いまの URL へ移す
-publicRoutes.get('/seals/:slug', async (c) => {
-  const id = await q.sealIdByOldSlug(c.env.DB, c.req.param('slug'))
-  return id ? c.redirect(`/seals/${id}`, 301) : c.notFound()
-})
-
 publicRoutes.get('/species', async (c) => {
   const [species, stats] = await Promise.all([q.listSpecies(c.env.DB), q.speciesStats(c.env.DB)])
   return c.html(

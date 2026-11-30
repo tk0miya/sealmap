@@ -18,13 +18,6 @@ describe('公開ページ', () => {
     expect((await get('/seals/nobody')).status).toBe(404)
   })
 
-  it('以前の個体の URL（/seals/<slug>）は、いまの URL へ移す', async () => {
-    await env.DB.prepare(`INSERT OR IGNORE INTO seal_slug_redirects (slug, seal_id) VALUES ('mizore', 3)`).run()
-    const res = await get('/seals/mizore')
-    expect(res.status).toBe(301)
-    expect(res.headers.get('location')).toBe('/seals/3')
-  })
-
   it('シェアされたときのために、ページごとの説明と URL・共通の画像を OGP で出す。クエリは URL から除く', async () => {
     const html = await (await get('/seals/3?from=x')).text()
     expect(html).toContain('<meta property="og:title" content="みぞれ"/>')

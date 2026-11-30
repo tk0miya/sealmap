@@ -123,11 +123,6 @@ export async function getSeal(db: D1Database, id: number): Promise<SealSummary |
   return db.prepare(`${SEAL_SUMMARY_SQL} WHERE s.id = ?`).bind(id).first<SealSummary>()
 }
 
-/** 以前の個体の URL（/seals/<slug>）から、いまの個体の ID を引く */
-export async function sealIdByOldSlug(db: D1Database, slug: string): Promise<number | null> {
-  return db.prepare('SELECT seal_id FROM seal_slug_redirects WHERE slug = ?').bind(slug).first<number>('seal_id')
-}
-
 export async function listFacilities(db: D1Database): Promise<Facility[]> {
   const { results } = await db.prepare('SELECT * FROM facilities ORDER BY prefecture_code, name_kana, id').all<Facility>()
   return results
