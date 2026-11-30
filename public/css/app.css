@@ -162,7 +162,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .map-fullscreen-button:hover { color: #333; }
 .map-fullscreen-button svg { width: 22px; height: 22px; }
 .map-info-title { align-self: center; font-weight: 700; font-size: 16px; }
-.map-info-body { font-size: 14px; }
+.map-info-body { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .pin-dot { width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transform: translateY(50%); }
 .pin-dot img { display: block; width: 24px; height: 24px; }
 /* 下の尖りの先が地点を指す（マーカーは下端中央が地点になる） */
