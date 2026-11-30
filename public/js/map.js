@@ -16,16 +16,8 @@
   const JAPAN = { south: 30.5, west: 128.5, north: 45.6, east: 146.0 }
   // 個体の登録が済んでいない施設（0頭）は頭数を出さない（src/views/components.tsx と同じ）
   const sealCountLabel = (count) => (count > 0 ? `登録されている個体 ${count} 頭` : '')
-  // マーカーは 2 種類。遠景は密集しても重なりにくい小さな丸、近景は種の顔が入ったピン
-  const NEAR_ZOOM = 9
-  const FACE =
-    '<svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="11" rx="8" ry="7" fill="#fff"/><circle cx="7" cy="9.5" r="1.4" fill="#15232d"/><circle cx="13" cy="9.5" r="1.4" fill="#15232d"/><path d="M8.8 12h2.4l-1.2 1.4z" fill="#15232d"/></svg>'
-  const dotEl = () => {
-    const div = document.createElement('div')
-    div.className = 'pin-dot'
-    div.innerHTML = FACE
-    return div
-  }
+  // マーカーは 2 種類。遠景は種の顔だけの小さな丸（密集しても重なりにくい）、近景は種の顔が入ったピン
+  const NEAR_ZOOM = 7
   // 全国制覇マップの未訪問の施設。訪問済みの顔のピンを隠さないよう小さく控えめにする
   const unvisitedEl = () => {
     const div = document.createElement('div')
@@ -49,6 +41,15 @@
   }
   // 施設の代表の種（先頭の種）の顔。種が複数いれば残りの数を添える
   const iconOf = (f) => f.species[0]?.icon ?? '/img/species/default.svg'
+  const dotEl = (f) => {
+    const div = document.createElement('div')
+    div.className = 'pin-dot'
+    const img = document.createElement('img')
+    img.src = iconOf(f)
+    img.alt = ''
+    div.append(img)
+    return div
+  }
   const facilityPinEl = (f) =>
     facePinEl(iconOf(f), { badge: f.species.length > 1 ? `+${f.species.length - 1}` : '' })
 
@@ -199,7 +200,7 @@
       let near = map.getZoom() >= NEAR_ZOOM
       const pins = new globalThis.Map()
       const pinFor = (f) => {
-        if (!pins.has(f.slug)) pins.set(f.slug, { far: dotEl(), near: facilityPinEl(f) })
+        if (!pins.has(f.slug)) pins.set(f.slug, { far: dotEl(f), near: facilityPinEl(f) })
         return pins.get(f.slug)[near ? 'near' : 'far']
       }
       map.addListener('zoom_changed', () => {
