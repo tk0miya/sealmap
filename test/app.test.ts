@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { SELF } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { metSpeciesOf } from '../src/lib/queries'
+import { getSeal, metSpeciesOf } from '../src/lib/queries'
 import { photoKey } from '../src/routes/public'
 import { get, login, ORIGIN, post, seed } from './helpers'
 import { jpegWithExif } from './jpeg'
@@ -302,6 +302,25 @@ describe('写真の投稿', () => {
     // 写っている子として登録され、個体ページに載る
     expect(await (await get('/seals/3')).text()).toContain(`/photos/${ids[0]}/thumb`)
     expect((await get(`/photos/${ids[0]}/thumb`)).status).toBe(200)
+  })
+
+  it('写っている個体のカードには、公開中の写真のうち最新のものを載せる', async () => {
+    await env.DB.prepare('DELETE FROM photos').run()
+    const owner = await login()
+    const first = (await (await upload(owner.cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-10-01', consent: 'yes' })).json<{ ids: string[] }>()).ids[0]
+    await env.DB.prepare("UPDATE photos SET created_at = '2026-10-01 00:00:00' WHERE id = ?").bind(first).run()
+    const second = (await (await upload(owner.cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-11-01', consent: 'yes' })).json<{ ids: string[] }>()).ids[0]
+    expect((await getSeal(env.DB, 3))?.photo_id).toBe(second)
+    expect(await (await get('/seals')).text()).toContain(`/photos/${second}/thumb`)
+
+    // 非表示にした写真は使わない
+    const admin = await login({ admin: true })
+    await post(`/admin/photos/${second}/status`, { status: 'hidden', reason: '不鮮明' }, admin.cookie)
+    expect((await getSeal(env.DB, 3))?.photo_id).toBe(first)
+
+    // 利用停止中のユーザーの写真も使わない
+    await env.DB.prepare("UPDATE users SET banned_at = datetime('now') WHERE id = ?").bind(owner.id).run()
+    expect((await getSeal(env.DB, 3))?.photo_id).toBeNull()
   })
 
   it('他人の訪問には写真を付けられない', async () => {

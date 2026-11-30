@@ -67,10 +67,17 @@ export type SealSummary = Seal & {
   species_slug: string
   facility_slug: string | null
   facility_name: string | null
+  /** カードに載せる写真（その個体が写っている、公開中の写真のうち最新のもの）。なければ null */
+  photo_id: string | null
 }
 
 const SEAL_SUMMARY_SQL = `
-  SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, f.slug AS facility_slug, f.name AS facility_name
+  SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, f.slug AS facility_slug, f.name AS facility_name,
+         (SELECT p.id FROM photo_seals ps
+            JOIN photos p ON p.id = ps.photo_id
+            JOIN users u ON u.id = p.user_id
+           WHERE ps.seal_id = s.id AND p.status = 'published' AND u.banned_at IS NULL
+           ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS photo_id
     FROM seals s
     JOIN species sp ON sp.id = s.species_id
     LEFT JOIN residences r ON r.seal_id = s.id AND r.is_latest = 1
@@ -623,7 +630,7 @@ export function isNameClose(s: Pick<Seal, 'name' | 'name_kana'>, names: string[]
 export async function similarSeals(
   db: D1Database,
   p: { name: string; name_kana: string; species_id: number; facility_id: number },
-): Promise<(SealSummary & { facility_id: number | null; close: boolean })[]> {
+): Promise<(Omit<SealSummary, 'photo_id'> & { facility_id: number | null; close: boolean })[]> {
   const { results } = await db
     .prepare(
       `SELECT s.*, sp.name_ja AS species_name, sp.slug AS species_slug, f.slug AS facility_slug, f.name AS facility_name, f.id AS facility_id
@@ -634,7 +641,7 @@ export async function similarSeals(
         WHERE s.species_id = ?`,
     )
     .bind(p.species_id)
-    .all<SealSummary & { facility_id: number | null }>()
+    .all<Omit<SealSummary, 'photo_id'> & { facility_id: number | null }>()
   return results
     .map((s) => ({ ...s, close: isNameClose(s, [p.name, p.name_kana]) }))
     .filter((s) => s.close || (s.facility_id === p.facility_id && !s.death_date))
