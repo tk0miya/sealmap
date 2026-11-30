@@ -159,6 +159,8 @@
         fullscreenControl: false,
       })
       addFullscreenControl(map, el, ControlPosition)
+      // マーカー以外の場所をタップ・クリックしたら吹き出しを閉じる
+      map.addListener('click', () => info.close())
 
       if (kind === 'point') {
         const position = { lat: Number(el.dataset.lat), lng: Number(el.dataset.lng) }
