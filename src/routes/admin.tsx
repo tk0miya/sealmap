@@ -410,15 +410,10 @@ function readSeal(form: Form, selfId?: number) {
 
 const SEAL_COLS = 'name, name_kana, species_id, sex, birth_date, birth_date_estimated, birth_origin, death_date, father_id, mother_id, description, sources, last_verified_on'
 
-/**
- * 個体を作る INSERT。個体は ID で識別し、seals.slug はもう使わない。
- * 列を削除するまでは NOT NULL UNIQUE を満たす必要があるため、重ならない値を入れておく
- */
 function insertSeal(db: D1Database, values: unknown[], where = '', whereValues: unknown[] = []) {
-  const cols = `slug, ${SEAL_COLS}`
   return db
-    .prepare(`INSERT INTO seals (${cols}) SELECT ${cols.split(',').map(() => '?').join(', ')} ${where}`)
-    .bind(`unused-${crypto.randomUUID()}`, ...values, ...whereValues)
+    .prepare(`INSERT INTO seals (${SEAL_COLS}) SELECT ${SEAL_COLS.split(',').map(() => '?').join(', ')} ${where}`)
+    .bind(...values, ...whereValues)
 }
 
 adminRoutes.get('/admin/seals/new', async (c) => {
