@@ -16,7 +16,7 @@ export function SealCard({ seal, photo, today = todayJst() }: { seal: SealSummar
   const baby = isBaby(seal.birth_date, seal.death_date, today)
   const icon = speciesIconUrl(seal.species_slug)
   return (
-    <a href={`/seals/${seal.slug}`} class={`seal-card sex-${seal.sex}${seal.death_date ? ' dead' : ''}`}>
+    <a href={`/seals/${seal.id}`} class={`seal-card sex-${seal.sex}${seal.death_date ? ' dead' : ''}`}>
       {baby && <span class="ribbon">赤ちゃん</span>}
       <span class="top">
         <span class="pic-wrap">

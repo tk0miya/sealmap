@@ -359,7 +359,6 @@ function SealForm({ action, form, s, species, seals, children, submitLabel = '�
       <div class="form-grid">
         <label class="field">名前<input type="text" name="name" value={v('name')} required /></label>
         <label class="field">読み（ひらがな）<input type="text" name="name_kana" value={v('name_kana')} /></label>
-        <label class="field">スラッグ<input type="text" name="slug" value={v('slug')} required /><span class="hint">名前が重複しても区別できる ID（例：mizore-2019）</span></label>
         <label class="field">種
           <select name="species_id">{species.map((sp) => <option value={String(sp.id)} selected={v('species_id') === String(sp.id)}>{sp.name_ja}</option>)}</select>
         </label>
@@ -393,7 +392,6 @@ function readSeal(form: Form, selfId?: number) {
   const death = partialDate(form, 'death_date', '死亡日')
   if (birth && death && death < birth) throw new FormError('死亡日が生年月日より前になっています')
   return [
-    slug(form),
     text(form, 'name', { required: true, max: 50, label: '名前' }),
     text(form, 'name_kana', { max: 50 }),
     optionalInt(form, 'species_id'),
@@ -410,7 +408,18 @@ function readSeal(form: Form, selfId?: number) {
   ]
 }
 
-const SEAL_COLS = 'slug, name, name_kana, species_id, sex, birth_date, birth_date_estimated, birth_origin, death_date, father_id, mother_id, description, sources, last_verified_on'
+const SEAL_COLS = 'name, name_kana, species_id, sex, birth_date, birth_date_estimated, birth_origin, death_date, father_id, mother_id, description, sources, last_verified_on'
+
+/**
+ * 個体を作る INSERT。個体は ID で識別し、seals.slug はもう使わない。
+ * 列を削除するまでは NOT NULL UNIQUE を満たす必要があるため、重ならない値を入れておく
+ */
+function insertSeal(db: D1Database, values: unknown[], where = '', whereValues: unknown[] = []) {
+  const cols = `slug, ${SEAL_COLS}`
+  return db
+    .prepare(`INSERT INTO seals (${cols}) SELECT ${cols.split(',').map(() => '?').join(', ')} ${where}`)
+    .bind(`unused-${crypto.randomUUID()}`, ...values, ...whereValues)
+}
 
 adminRoutes.get('/admin/seals/new', async (c) => {
   const data = await SealFormData(c.env.DB)
@@ -420,9 +429,8 @@ adminRoutes.post('/admin/seals/new', (c) =>
   handle(
     c,
     async (form) => {
-      const id = await c.env.DB.prepare(`INSERT INTO seals (${SEAL_COLS}) VALUES (${SEAL_COLS.split(',').map(() => '?').join(', ')}) RETURNING id`)
-        .bind(...readSeal(form))
-        .first<number>('id')
+      const { meta } = await insertSeal(c.env.DB, readSeal(form)).run()
+      const id = meta.last_row_id
       return c.redirect(`/admin/seals/${id}`)
     },
     async (form, error) => {
@@ -455,7 +463,7 @@ async function sealEditPage(c: Context<AppEnv>, id: number, form?: Form, error?:
   )
   return c.html(
     <Shell c={c} title={`個体を編集：${s.name}`} section="seals" error={error}>
-      <a href={`/seals/${s.slug}`}>公開ページ →</a>
+      <a href={`/seals/${s.id}`}>公開ページ →</a>
       <SealForm action={`/admin/seals/${s.id}`} form={form} s={s} {...data} />
       <section class="card">
         <h2>在籍履歴</h2>
@@ -604,7 +612,6 @@ function proposalToForm(p: q.SealProposal): Form {
   return {
     name: p.name,
     name_kana: p.name_kana,
-    slug: '',
     species_id: String(p.species_id),
     sex: p.sex,
     birth_origin: p.born_here ? 'captive' : 'unknown',
@@ -665,7 +672,7 @@ async function proposalPage(c: Context<AppEnv>, id: number, form?: Form, error?:
             )}
           </section>
           <h2>承認して登録する</h2>
-          <p class="small muted" style="margin:0">出典を確かめ、必要なら手直ししてから登録してください。スラッグは管理者が決めます。</p>
+          <p class="small muted" style="margin:0">出典を確かめ、必要なら手直ししてから登録してください。</p>
           <SealForm action={`/admin/proposals/${p.id}/approve`} form={f} {...data} submitLabel="承認して登録">
             <fieldset class="form-grid" style="border:0;padding:0;margin:0">
               <legend class="small muted">いまいる施設での在籍</legend>
@@ -703,32 +710,31 @@ adminRoutes.post('/admin/proposals/:id{[0-9]+}/approve', (c) => {
       const pending = await db.prepare(`SELECT id FROM seal_proposals WHERE id = ? AND status = 'pending'`).bind(id).first('id')
       if (!pending) throw new FormError('この提案はすでに処理されています')
       const seal = readSeal(form)
-      const [sealSlug, , , speciesId, , birth, , , death] = seal
+      const [, , speciesId, , birth, , , death] = seal
       if (death) throw new FormError('提案から登録できるのは存命の個体だけです。登録してから個体の編集で死亡日を入れてください')
       const facilityId = optionalInt(form, 'facility_id')
       if (!facilityId) throw new FormError('施設を選んでください')
       const start = partialDate(form, 'start_date', '在籍の開始日')
       if (start && birth && start < birth) throw new FormError('在籍の開始日が生年月日より前になっています')
       const startReason = oneOf(form, 'start_reason', ['birth', 'transfer', 'breeding_loan', 'rescue', 'other'] as const, '開始の理由')
-      const sealId = `(SELECT id FROM seals WHERE slug = ?)`
+      const stillPending = `EXISTS (SELECT 1 FROM seal_proposals WHERE id = ? AND status = 'pending')`
+      // 承認待ちのときだけ作る。バッチは1つのトランザクションで順に実行されるので、
+      // 在籍と提案は last_insert_rowid() で直前に作った行をたどる（facility_species の追加は最後に置く）
       await db.batch([
-        // 提案が承認待ちのときだけ作る。作られなければ、次の在籍の追加が失敗してバッチ全体が取り消される
-        db.prepare(
-          `INSERT INTO seals (${SEAL_COLS}) SELECT ${SEAL_COLS.split(',').map(() => '?').join(', ')}
-            WHERE EXISTS (SELECT 1 FROM seal_proposals WHERE id = ? AND status = 'pending')`,
-        ).bind(...seal, id),
+        insertSeal(db, seal, `WHERE ${stillPending}`, [id]),
         // 新しい個体の在籍は1件だけなので、これが最新の在籍履歴になる
         db.prepare(
           `INSERT INTO residences (seal_id, facility_id, start_date, end_date, start_reason, end_reason, is_latest)
-           VALUES (${sealId}, ?, ?, NULL, ?, NULL, 1)`,
-        ).bind(sealSlug, facilityId, start, startReason),
-        db.prepare('INSERT OR IGNORE INTO facility_species (facility_id, species_id) VALUES (?, ?)').bind(facilityId, speciesId),
+           SELECT last_insert_rowid(), ?, ?, NULL, ?, NULL, 1 WHERE ${stillPending}`,
+        ).bind(facilityId, start, startReason, id),
         db.prepare(
-          `UPDATE seal_proposals SET status = 'approved', seal_id = ${sealId}, review_note = '', reviewed_at = datetime('now')
+          `UPDATE seal_proposals SET status = 'approved', seal_id = (SELECT seal_id FROM residences WHERE id = last_insert_rowid()),
+                  review_note = '', reviewed_at = datetime('now')
             WHERE id = ? AND status = 'pending'`,
-        ).bind(sealSlug, id),
+        ).bind(id),
+        db.prepare('INSERT OR IGNORE INTO facility_species (facility_id, species_id) VALUES (?, ?)').bind(facilityId, speciesId),
       ])
-      const created = await db.prepare('SELECT id FROM seals WHERE slug = ?').bind(sealSlug).first<number>('id')
+      const created = await db.prepare('SELECT seal_id FROM seal_proposals WHERE id = ?').bind(id).first<number>('seal_id')
       return c.redirect(`/admin/seals/${created}`)
     },
     (form, error) => proposalPage(c, id, form, error, 400),

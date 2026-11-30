@@ -16,7 +16,7 @@ export const meRoutes = new Hono<AppEnv>()
 meRoutes.use('/me/*', requireUser)
 meRoutes.use('/me', requireUser)
 meRoutes.use('/favorites/*', requireUser)
-meRoutes.use('/seals/:slug/comments', requireUser)
+meRoutes.use('/seals/:id/comments', requireUser)
 meRoutes.use('/seal-comments/*', requireUser)
 meRoutes.use('/facilities/:slug/proposals', requireUser)
 meRoutes.use('/facilities/:slug/proposals/*', requireUser)
@@ -126,7 +126,7 @@ meRoutes.get('/me', async (c) => {
               <ul class="list">
                 {birthdays.map(({ seal, next }) => (
                   <li class="head-row">
-                    <a href={`/seals/${seal.slug}`}><strong>{seal.name}</strong></a>
+                    <a href={`/seals/${seal.id}`}><strong>{seal.name}</strong></a>
                     <span class="small muted">{next === today ? '今日がお誕生日！' : formatPartialDate(next)}</span>
                   </li>
                 ))}
@@ -500,8 +500,8 @@ meRoutes.get('/me/photos/new', async (c) => {
   const [visits, facilities] = await Promise.all([q.visitsOf(db, user.id, 50), q.listFacilities(db)])
   const facilitySlug = c.req.query('facility')
   const visitId = Number(c.req.query('visit')) || null
-  const sealSlug = c.req.query('seal')
-  const preset = sealSlug ? await db.prepare('SELECT id FROM seals WHERE slug = ?').bind(sealSlug).first<number>('id') : null
+  const sealId = Number(c.req.query('seal')) || null
+  const preset = sealId ? await db.prepare('SELECT id FROM seals WHERE id = ?').bind(sealId).first<number>('id') : null
   const facility = facilitySlug ? facilities.find((f) => f.slug === facilitySlug) : undefined
   const candidates = facility ? visits.filter((v) => v.facility_id === facility.id) : visits
   return c.html(
@@ -654,10 +654,10 @@ meRoutes.post('/me/photos/:id/delete', async (c) => {
 
 // ---- 個体へのコメント ----
 
-meRoutes.post('/seals/:slug/comments', async (c) => {
+meRoutes.post('/seals/:id{[0-9]+}/comments', async (c) => {
   const db = c.env.DB
   const user = currentUser(c)
-  const seal = await db.prepare('SELECT id, slug FROM seals WHERE slug = ?').bind(c.req.param('slug')).first<{ id: number; slug: string }>()
+  const seal = await db.prepare('SELECT id FROM seals WHERE id = ?').bind(Number(c.req.param('id'))).first<{ id: number }>()
   if (!seal) return c.notFound()
   const form = await c.req.parseBody()
   try {
@@ -672,7 +672,7 @@ meRoutes.post('/seals/:slug/comments', async (c) => {
     if (e instanceof FormError) return c.text(e.message, 400)
     throw e
   }
-  return c.redirect(`/seals/${seal.slug}#cm-h`)
+  return c.redirect(`/seals/${seal.id}#cm-h`)
 })
 
 meRoutes.post('/seal-comments/:id{[0-9]+}/delete', async (c) => {
@@ -727,7 +727,7 @@ async function proposalFormPage(
           <ul class="list">
             {candidates.map((s) => (
               <li class="head-row">
-                <a href={`/seals/${s.slug}`} target="_blank" rel="noopener">{s.close ? <strong>{s.name}</strong> : s.name}</a>
+                <a href={`/seals/${s.id}`} target="_blank" rel="noopener">{s.close ? <strong>{s.name}</strong> : s.name}</a>
                 <span class="small muted">
                   {s.species_name}・{SEX[s.sex]}
                   {s.birth_date && `・${formatPartialDate(s.birth_date)}生まれ`}
@@ -852,7 +852,7 @@ function ProposalList({ proposals }: { proposals: q.SealProposalView[] }) {
         <li class="stack" style="gap:6px">
           <div class="head-row">
             <span>
-              {p.status === 'approved' && p.seal_slug ? <a href={`/seals/${p.seal_slug}`}><strong>{p.name}</strong></a> : <strong>{p.name}</strong>}
+              {p.status === 'approved' && p.seal_id ? <a href={`/seals/${p.seal_id}`}><strong>{p.name}</strong></a> : <strong>{p.name}</strong>}
               <span class="small muted">（{p.species_name}・{p.facility_name}）</span>
             </span>
             <span class={PROPOSAL_STATUS[p.status].cls}>{PROPOSAL_STATUS[p.status].label}</span>
