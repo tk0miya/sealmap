@@ -459,6 +459,9 @@ describe('個体の登録提案', () => {
     const admin = await login({ admin: true })
     const page = await (await get(`/admin/proposals/${pid}`, admin.cookie)).text()
     expect(page).toContain('提案した人')
+    // 承認待ちがあれば、管理メニューに件数を出す
+    const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM seal_proposals WHERE status = 'pending'`).first<number>('n')
+    expect(page).toContain(`aria-label="承認待ち ${pending} 件"`)
     // 「この施設で生まれた」から、在籍の開始理由と開始日が入った状態で開く
     expect(page).toContain('<option value="birth" selected')
     expect(page).toContain('name="start_date" value="2024-05-03"')
@@ -492,6 +495,12 @@ describe('個体の登録提案', () => {
     const mine = await (await get('/me/proposals', proposer.cookie)).text()
     expect(mine).toContain('掲載されました')
     expect(mine).toContain(`href="/seals/${sealId}"`)
+
+    // 承認するとバッジの件数が減り、処理済みの提案の行はグレーアウトする
+    const list = await (await get('/admin/proposals', admin.cookie)).text()
+    if (pending! > 1) expect(list).toContain(`aria-label="承認待ち ${pending! - 1} 件"`)
+    else expect(list).not.toContain('class="nav-badge"')
+    expect(list).toContain('<tr class="done">')
 
     // 二度目の承認はできない
     const twice = await post(`/admin/proposals/${pid}/approve`, { name: 'しおん2', species_id: '2', sex: 'female', birth_origin: 'captive', facility_id: '4', start_reason: 'birth' }, admin.cookie)

@@ -16,15 +16,19 @@ adminRoutes.use('/admin/*', requireAdmin)
 
 type Section = 'facilities' | 'seals' | 'proposals' | 'species' | 'posts' | 'users'
 
-function Shell({ c, title, section, children, error }: { c: Context<AppEnv>; title: string; section: Section; children: Child; error?: string }) {
+async function Shell({ c, title, section, children, error }: { c: Context<AppEnv>; title: string; section: Section; children: Child; error?: string }) {
   const cur = (s: Section) => (s === section ? 'page' : undefined)
+  const pending = await q.countPendingProposals(c.env.DB)
   return (
     <Layout title={`${title}（管理）`} user={c.get('user')}>
       <div class="admin-layout">
         <nav class="admin-nav" aria-label="管理メニュー">
           <a href="/admin/facilities" aria-current={cur('facilities')}>施設</a>
           <a href="/admin/seals" aria-current={cur('seals')}>個体</a>
-          <a href="/admin/proposals" aria-current={cur('proposals')}>登録提案</a>
+          <a href="/admin/proposals" aria-current={cur('proposals')}>
+            登録提案
+            {pending > 0 && <span class="nav-badge" aria-label={`承認待ち ${pending} 件`}>{pending}</span>}
+          </a>
           <a href="/admin/species" aria-current={cur('species')}>種</a>
           <a href="/admin/posts" aria-current={cur('posts')}>投稿の管理</a>
           <a href="/admin/users" aria-current={cur('users')}>ユーザー</a>
@@ -586,7 +590,7 @@ adminRoutes.get('/admin/proposals', async (c) => {
           <thead><tr><th>状態</th><th>名前</th><th>種</th><th>施設</th><th>提案者</th><th>提案日</th></tr></thead>
           <tbody>
             {proposals.map((p) => (
-              <tr>
+              <tr class={p.status === 'pending' ? undefined : 'done'}>
                 <td>{p.status === 'pending' ? <strong>{PROPOSAL_STATUS[p.status]}</strong> : PROPOSAL_STATUS[p.status]}</td>
                 <td><a href={`/admin/proposals/${p.id}`}>{p.name}</a></td>
                 <td>{p.species_name}</td>
