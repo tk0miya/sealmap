@@ -95,7 +95,37 @@
     return a
   }
 
+  // 全画面表示。iPhone の Safari は要素の全画面表示（Fullscreen API）に対応せず、
+  // 標準の全画面ボタンが出ないため、地図を画面いっぱいに広げる表示を自前で切り替える
+  const EXPAND =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>'
+  const SHRINK =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>'
+  let fullscreenExit = null
+  const addFullscreenControl = (map, el, ControlPosition) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'map-fullscreen-button'
+    const set = (on) => {
+      el.classList.toggle('map-fullscreen', on)
+      document.documentElement.classList.toggle('map-fullscreen-open', on)
+      button.innerHTML = on ? SHRINK : EXPAND
+      button.setAttribute('aria-label', on ? '全画面表示を終了' : '全画面表示')
+      button.title = button.getAttribute('aria-label')
+      // 全画面ではページのスクロールと取り合わないので、1 本指で動かせるようにする
+      map.setOptions({ gestureHandling: on ? 'greedy' : 'cooperative' })
+      fullscreenExit = on ? () => set(false) : null
+    }
+    button.addEventListener('click', () => set(!el.classList.contains('map-fullscreen')))
+    set(false)
+    map.controls[ControlPosition.RIGHT_TOP].push(button)
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fullscreenExit) fullscreenExit()
+  })
+
   window.__sealmapInitMaps = async () => {
+    const { ControlPosition } = await google.maps.importLibrary('core')
     const { Map, InfoWindow } = await google.maps.importLibrary('maps')
     const { AdvancedMarkerElement } = await google.maps.importLibrary('marker')
     const info = new InfoWindow()
@@ -128,6 +158,7 @@
         mapTypeControl: false,
         fullscreenControl: false,
       })
+      addFullscreenControl(map, el, ControlPosition)
 
       if (kind === 'point') {
         const position = { lat: Number(el.dataset.lat), lng: Number(el.dataset.lng) }

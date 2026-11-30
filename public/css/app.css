@@ -156,6 +156,11 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .map { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; border: 1px solid #c9dde5; background: #dcebf1; z-index: 0; }
 .map.tall { aspect-ratio: 1 / 1; max-height: 640px; }
 .map.wide { max-height: 560px; }
+.map.map-fullscreen { position: fixed; inset: 0; z-index: 1000; width: auto; height: 100dvh; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; }
+.map-fullscreen-open, .map-fullscreen-open body { overflow: hidden; }
+.map-fullscreen-button { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 10px; padding: 0; border: 0; border-radius: 2px; background: #fff; color: #666; box-shadow: rgb(0 0 0 / 30%) 0 1px 4px -1px; cursor: pointer; }
+.map-fullscreen-button:hover { color: #333; }
+.map-fullscreen-button svg { width: 22px; height: 22px; }
 .map-info-title { align-self: center; font-weight: 700; font-size: 16px; }
 .map-info-body { font-size: 14px; }
 .pin-dot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; background: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transform: translateY(50%); }
