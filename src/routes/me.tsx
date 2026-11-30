@@ -103,18 +103,38 @@ meRoutes.get('/me', async (c) => {
         </div>
       </section>
 
-      <section class="stack" aria-labelledby="oshi-h">
-        <h2 id="oshi-h">推しの子たち</h2>
-        {seals.length === 0 ? (
-          <p class="empty">個体ページの「推しに登録」から登録できます。</p>
-        ) : (
-          <div class="grid" style="--min:160px">
-            {seals.map((s) => (
-              <SealCard seal={s} today={today} />
-            ))}
-          </div>
+      <div class="row">
+        <section class="stack main" aria-labelledby="oshi-h">
+          <h2 id="oshi-h">推しの子たち</h2>
+          {seals.length === 0 ? (
+            <p class="empty">個体ページの「推しに登録」から登録できます。</p>
+          ) : (
+            <div class="grid" style="--min:160px">
+              {seals.map((s) => (
+                <SealCard seal={s} today={today} />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {seals.length > 0 && (
+          <section class="card side" aria-labelledby="cal-h">
+            <h2 id="cal-h">推しの誕生日</h2>
+            {birthdays.length === 0 ? (
+              <p class="muted small" style="margin:0">生年月日が分かっている推しの子がいません。</p>
+            ) : (
+              <ul class="list">
+                {birthdays.map(({ seal, next }) => (
+                  <li class="head-row">
+                    <a href={`/seals/${seal.slug}`}><strong>{seal.name}</strong></a>
+                    <span class="small muted">{next === today ? '今日がお誕生日！' : formatPartialDate(next)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
-      </section>
+      </div>
 
       <section class="stack" aria-labelledby="ofac-h">
         <h2 id="ofac-h">推しの施設</h2>
@@ -138,31 +158,26 @@ meRoutes.get('/me', async (c) => {
           <div class="map" data-map="visits" data-visits={visitMap}></div>
         </section>
 
-        <section class="card side" aria-labelledby="cal-h">
-          <h2 id="cal-h">推しの誕生日</h2>
-          {birthdays.length === 0 ? (
-            <p class="muted small" style="margin:0">生年月日が分かっている推しの子がいません。</p>
+        <section class="card side" aria-labelledby="log-h">
+          <div class="head-row">
+            <h2 id="log-h">訪問記録</h2>
+            <a class="btn warm small" href="/me/visits/new">訪問を記録</a>
+          </div>
+          {visits.length === 0 ? (
+            <p class="muted small">まだ訪問記録がありません。</p>
           ) : (
             <ul class="list">
-              {birthdays.map(({ seal, next }) => (
+              {visits.map((v) => (
                 <li class="head-row">
-                  <a href={`/seals/${seal.slug}`}><strong>{seal.name}</strong></a>
-                  <span class="small muted">{next === today ? '今日がお誕生日！' : formatPartialDate(next)}</span>
+                  <a href={`/facilities/${v.facility_slug}`}><strong>{v.facility_name}</strong></a>
+                  <span class="small muted">{v.visited_on}・{v.nth}回目</span>
                 </li>
               ))}
             </ul>
           )}
+          <a href="/me/visits">すべての訪問記録を見る →</a>
         </section>
       </div>
-
-      <section class="card" aria-labelledby="log-h">
-        <div class="head-row">
-          <h2 id="log-h">訪問記録</h2>
-          <a class="btn warm" href="/me/visits/new">訪問を記録</a>
-        </div>
-        <VisitList visits={visits} />
-        <a href="/me/visits">すべての訪問記録を見る →</a>
-      </section>
 
       <section class="card" aria-labelledby="zukan-h">
         <div class="head-row">
