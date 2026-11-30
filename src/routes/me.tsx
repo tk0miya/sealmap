@@ -213,9 +213,12 @@ meRoutes.get('/me', async (c) => {
                 <figcaption>
                   {p.facility_name} ・ {p.status === 'published' ? '公開中' : `非表示${p.hidden_reason ? `（${p.hidden_reason}）` : ''}`}
                 </figcaption>
-                <form method="post" action={`/me/photos/${p.id}/delete`} class="inline">
-                  <button class="btn plain small" type="submit">削除</button>
-                </form>
+                <div class="tags">
+                  <a class="btn plain small" href={`/me/photos/${p.id}/edit`}>写っている子を編集</a>
+                  <form method="post" action={`/me/photos/${p.id}/delete`} class="inline">
+                    <button class="btn plain small" type="submit">削除</button>
+                  </form>
+                </div>
               </figure>
             ))}
           </div>
@@ -561,16 +564,7 @@ meRoutes.get('/me/photos/new', async (c) => {
 meRoutes.get('/me/api/seals-at', async (c) => {
   const facilityId = Number(c.req.query('facility'))
   const on = c.req.query('on') ?? todayJst()
-  const { results } = await c.env.DB.prepare(
-    `SELECT s.id, s.name FROM residences r JOIN seals s ON s.id = r.seal_id
-      WHERE r.facility_id = ?1
-        AND (r.start_date IS NULL OR substr(?2, 1, length(r.start_date)) >= r.start_date)
-        AND (r.end_date IS NULL OR substr(?2, 1, length(r.end_date)) <= r.end_date)
-        AND (s.death_date IS NULL OR substr(?2, 1, length(s.death_date)) <= s.death_date)
-      ORDER BY s.name_kana`,
-  )
-    .bind(facilityId, on)
-    .all<{ id: number; name: string }>()
+  const results = await q.sealsAt(c.env.DB, facilityId, on)
   return c.json(results)
 })
 
@@ -643,6 +637,61 @@ function collectPhotos(form: Record<string, string | File | (string | File)[]>):
   }
   return out
 }
+
+meRoutes.get('/me/photos/:id/edit', async (c) => {
+  const db = c.env.DB
+  const user = currentUser(c)
+  const photo = await q.getPhoto(db, c.req.param('id'))
+  if (!photo || photo.user_id !== user.id) return c.notFound()
+  const [candidates, tagged] = await Promise.all([q.sealsAt(db, photo.facility_id, photo.visited_on), q.sealsInPhoto(db, photo.id)])
+  // いまは候補に入らない子（あとで在籍履歴が直された場合など）が付いていても、外せるように選択肢に残す
+  const options = [...candidates, ...tagged.filter((t) => !candidates.some((s) => s.id === t.id))]
+  const taggedIds = new Set(tagged.map((t) => t.id))
+  return c.html(
+    <Layout title="写っている子を編集" user={user} nav="me">
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写っている子を編集' }]} />
+      <h1>写っている子を編集</h1>
+      <form method="post" action={`/me/photos/${photo.id}/seals`} class="card form">
+        <img src={photoUrl(photo.id, 'thumb')} alt={`${photo.facility_name}で撮影された写真`} width={400} height={400} style="max-width:240px;height:auto;border-radius:8px" />
+        <p class="small muted" style="margin:0">{photo.visited_on} {photo.facility_name}</p>
+        {options.length === 0 ? (
+          <p class="small muted" style="margin:0">この訪問の日にいた子の登録がありません。</p>
+        ) : (
+          <fieldset class="stack" style="border:0;padding:0;margin:0">
+            <legend>写っている子</legend>
+            {options.map((s) => (
+              <label class="check">
+                <input type="checkbox" name="seal_id" value={String(s.id)} checked={taggedIds.has(s.id)} />
+                {s.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <span class="small muted">写っている子が分からなければ、チェックを外したままで構いません。</span>
+        <div class="tags" style="align-items:center;gap:12px">
+          <button class="btn" type="submit">保存</button>
+          <a href="/me">キャンセル</a>
+        </div>
+      </form>
+    </Layout>,
+  )
+})
+
+/** 写っている子を、送られてきた個体でまるごと置き換える */
+meRoutes.post('/me/photos/:id/seals', async (c) => {
+  const db = c.env.DB
+  const user = currentUser(c)
+  const photo = await q.getPhoto(db, c.req.param('id'))
+  if (!photo || photo.user_id !== user.id) return c.notFound()
+  const form = await c.req.parseBody({ all: true })
+  const raw = form.seal_id
+  const ids = [...new Set((Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map(Number).filter(Number.isInteger))].slice(0, 20)
+  await db.batch([
+    db.prepare('DELETE FROM photo_seals WHERE photo_id = ?').bind(photo.id),
+    ...ids.map((sealId) => db.prepare('INSERT OR IGNORE INTO photo_seals (photo_id, seal_id) SELECT ?, id FROM seals WHERE id = ?').bind(photo.id, sealId)),
+  ])
+  return c.redirect('/me')
+})
 
 meRoutes.post('/me/photos/:id/delete', async (c) => {
   const id = c.req.param('id')
