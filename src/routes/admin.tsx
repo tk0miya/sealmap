@@ -4,7 +4,7 @@ import type { AppEnv } from '../env'
 import { requireAdmin } from '../lib/auth'
 import { formatPartialDate, periodsOverlap, todayJst } from '../lib/dates'
 import { FormError, oneOf, optionalInt, optionalNumber, partialDate, slug, text } from '../lib/form'
-import { END_REASON, FACILITY_KIND, FACILITY_STATUS, BIRTH_ORIGIN, SEX, START_REASON } from '../lib/labels'
+import { END_REASON, FACILITY_KIND, FACILITY_STATUS, BIRTH_ORIGIN, PROPOSAL_BIRTH_ORIGIN, SEX, START_REASON } from '../lib/labels'
 import { PREFECTURES } from '../lib/prefectures'
 import * as q from '../lib/queries'
 import { photoUrl } from '../views/components'
@@ -604,24 +604,25 @@ adminRoutes.get('/admin/proposals', async (c) => {
 
 /** 提案の内容を、個体の登録フォームの初期値にする */
 function proposalToForm(p: q.SealProposal): Form {
+  const bornHere = p.birth_origin === 'captive_here'
   return {
     name: p.name,
     name_kana: p.name_kana,
     species_id: String(p.species_id),
     sex: p.sex,
-    birth_origin: p.born_here ? 'captive' : 'unknown',
+    birth_origin: bornHere ? 'captive' : p.birth_origin,
     birth_date: p.birth_date ?? '',
     birth_date_estimated: p.birth_date_estimated ? '1' : '',
     death_date: '',
-    father_id: '',
-    mother_id: '',
-    description: '',
+    father_id: p.father_id ? String(p.father_id) : '',
+    mother_id: p.mother_id ? String(p.mother_id) : '',
+    description: p.description,
     sources: p.sources,
     last_verified_on: todayJst(),
     // いまいる施設での在籍。「この施設で生まれた」なら誕生から、そうでなければ分からないまま
     facility_id: String(p.facility_id),
-    start_date: p.born_here ? (p.birth_date ?? '') : '',
-    start_reason: p.born_here ? 'birth' : 'other',
+    start_date: bornHere ? (p.birth_date ?? '') : '',
+    start_reason: bornHere ? 'birth' : 'other',
   }
 }
 
@@ -642,7 +643,10 @@ async function proposalPage(c: Context<AppEnv>, id: number, form?: Form, error?:
           <div><dt class="small muted">名前（読み）</dt><dd style="margin:0">{p.name}{p.name_kana && `（${p.name_kana}）`}</dd></div>
           <div><dt class="small muted">種・性別</dt><dd style="margin:0">{p.species_name}・{SEX[p.sex]}</dd></div>
           <div><dt class="small muted">生年月日</dt><dd style="margin:0">{p.birth_date ? formatPartialDate(p.birth_date, p.birth_date_estimated === 1) : '—'}</dd></div>
-          <div><dt class="small muted">いまいる施設</dt><dd style="margin:0">{p.facility_name}{p.born_here ? '（この施設で誕生）' : ''}</dd></div>
+          <div><dt class="small muted">いまいる施設</dt><dd style="margin:0">{p.facility_name}</dd></div>
+          <div><dt class="small muted">生まれ</dt><dd style="margin:0">{PROPOSAL_BIRTH_ORIGIN[p.birth_origin]}</dd></div>
+          <div><dt class="small muted">父・母</dt><dd style="margin:0">{p.father_name ?? '—'} ・ {p.mother_name ?? '—'}</dd></div>
+          {p.description && <div class="full"><dt class="small muted">紹介</dt><dd style="margin:0;white-space:pre-line">{p.description}</dd></div>}
           <div class="full"><dt class="small muted">出典</dt><dd style="margin:0;white-space:pre-line">{p.sources}</dd></div>
           {p.note && <div class="full"><dt class="small muted">提案者からのメモ</dt><dd style="margin:0;white-space:pre-line">{p.note}</dd></div>}
           {p.review_note && <div class="full"><dt class="small muted">却下の理由</dt><dd style="margin:0">{p.review_note}</dd></div>}

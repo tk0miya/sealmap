@@ -377,7 +377,7 @@ describe('個体の登録提案', () => {
     species_id: '1',
     sex: 'female',
     birth_date: '2024-05-03',
-    born_here: '1',
+    birth_origin: 'captive_here',
     sources: 'https://example.com/arare',
     note: '公式ブログで紹介されていました',
     ...over,
@@ -433,9 +433,27 @@ describe('個体の登録提案', () => {
     expect(page.status).toBe(404)
   })
 
+  it('両親は登録済みの個体から選ぶ。性別の合わない個体は選べない', async () => {
+    const { id, cookie } = await login()
+    const page = await (await get('/facilities/kamome/proposals/new', cookie)).text()
+    const father = page.slice(page.indexOf('name="father_id"'), page.indexOf('</select>', page.indexOf('name="father_id"')))
+    expect(father).toContain('ゴマ吉（流氷の丘水族館）')
+    expect(father).not.toContain('ふぶき') // メスは父に出さない
+    const body = proposal({ species_id: '2', name: 'しおん', name_kana: 'しおん' })
+    expect((await propose('kamome', { ...body, father_id: '2' }, cookie)).status).toBe(400)
+    expect((await propose('kamome', { ...body, mother_id: '1' }, cookie)).status).toBe(400)
+    expect((await propose('kamome', { ...body, father_id: '9999' }, cookie)).status).toBe(400)
+    expect((await propose('kamome', { ...body, birth_origin: 'somewhere' }, cookie)).status).toBe(400)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM seal_proposals WHERE user_id = ?').bind(id).first('n')).toBe(0)
+  })
+
   it('承認すると個体と在籍履歴ができ、提案者の名前は公開されない', async () => {
     const proposer = await login({ displayName: '提案した人' })
-    await propose('kamome', proposal({ species_id: '2', name: 'しおん', name_kana: 'しおん' }), proposer.cookie)
+    await propose(
+      'kamome',
+      proposal({ species_id: '2', name: 'しおん', name_kana: 'しおん', mother_id: '5', description: '目の上に薄い模様' }),
+      proposer.cookie,
+    )
     const pid = await env.DB.prepare('SELECT id FROM seal_proposals WHERE user_id = ?').bind(proposer.id).first<number>('id')
 
     const admin = await login({ admin: true })
@@ -444,6 +462,10 @@ describe('個体の登録提案', () => {
     // 「この施設で生まれた」から、在籍の開始理由と開始日が入った状態で開く
     expect(page).toContain('<option value="birth" selected')
     expect(page).toContain('name="start_date" value="2024-05-03"')
+    // 生まれは個体の「飼育下で誕生」に、両親と紹介はそのまま入った状態で開く
+    expect(page).toContain('<option value="captive" selected')
+    expect(page).toContain('<option value="5" selected')
+    expect(page).toContain('目の上に薄い模様</textarea>')
 
     // 提案者は普通のユーザーなので承認できない
     expect((await post(`/admin/proposals/${pid}/approve`, {}, proposer.cookie)).status).toBe(403)
@@ -451,7 +473,7 @@ describe('個体の登録提案', () => {
     const res = await post(
       `/admin/proposals/${pid}/approve`,
       {
-        name: 'しおん', name_kana: 'しおん', species_id: '2', sex: 'female', birth_origin: 'captive',
+        name: 'しおん', name_kana: 'しおん', species_id: '2', sex: 'female', birth_origin: 'captive', mother_id: '5',
         birth_date: '2024-05-03', sources: 'https://example.com/arare', last_verified_on: '2026-11-29',
         facility_id: '4', start_date: '2024-05-03', start_reason: 'birth',
       },
@@ -465,6 +487,7 @@ describe('個体の登録提案', () => {
     expect(html).not.toContain('提案した人')
     const latest = await env.DB.prepare(`SELECT COUNT(*) AS n FROM residences r WHERE r.seal_id = ? AND r.is_latest = 1`).bind(sealId).first('n')
     expect(latest).toBe(1)
+    expect(await env.DB.prepare('SELECT mother_id FROM seals WHERE id = ?').bind(sealId).first('mother_id')).toBe(5)
 
     const mine = await (await get('/me/proposals', proposer.cookie)).text()
     expect(mine).toContain('掲載されました')
