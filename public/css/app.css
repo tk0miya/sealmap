@@ -176,7 +176,8 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 /* photos */
 .photo-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .photo-grid figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.photo-grid img { aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: var(--photo); width: 100%; }
+/* img の height 属性（400）が残ると aspect-ratio が効かず縦長になるため、height: auto で打ち消す */
+.photo-grid img { aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: var(--photo); width: 100%; height: auto; }
 .photo-grid figcaption { font-size: 11px; color: var(--muted); }
 
 /* family */
