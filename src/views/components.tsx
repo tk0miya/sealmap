@@ -97,6 +97,24 @@ export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
   )
 }
 
+/** 写真を横に並べ、スワイプやスクロールで送る帯。ページの上のほうに置き、ファーストビューで写真を見せる */
+export function PhotoStrip({ photos }: { photos: PhotoView[] }) {
+  return (
+    <div class="photo-strip" role="region" aria-label="投稿された写真" tabindex={0}>
+      {photos.map((p) => (
+        <figure>
+          <a href={photoUrl(p.id, 'full')}>
+            <img src={photoUrl(p.id, 'thumb')} alt={`${p.facility_name}で撮影された写真`} loading="lazy" width={400} height={400} />
+          </a>
+          <figcaption>
+            撮影：{p.display_name} ・ {yearMonthLabel(p.visited_on)}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
 /** パンくず。items の最後は今いるページで、リンクにしない */
 export function Breadcrumb({ items }: { items: { label: string; href?: string }[] }) {
   return (

@@ -29,7 +29,7 @@ describe('公開ページ', () => {
 
   it('施設ページには、いま暮らしている個体だけが並び、転出した個体は過去の欄に出る', async () => {
     const html = await (await get('/facilities/ryuhyo')).text()
-    const now = html.slice(html.indexOf('暮らしているアザラシ'), html.indexOf('id="photo-h"'))
+    const now = html.slice(html.indexOf('暮らしているアザラシ'), html.indexOf('</section>', html.indexOf('暮らしているアザラシ')))
     expect(now).toContain('つらら')
     expect(now).not.toContain('みぞれ')
     expect(html.slice(html.indexOf('かつて暮らしたアザラシ'))).toContain('みぞれ')
