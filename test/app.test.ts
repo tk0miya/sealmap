@@ -473,7 +473,7 @@ describe('個体の登録提案', () => {
     expect(mine).toContain('掲載されました')
     expect(mine).toContain(`href="/seals/${sealId}"`)
 
-    // 承認するとバッジの件数が減り、承認した提案の行はグレーアウトする
+    // 承認するとバッジの件数が減り、処理済みの提案の行はグレーアウトする
     const list = await (await get('/admin/proposals', admin.cookie)).text()
     if (pending! > 1) expect(list).toContain(`aria-label="承認待ち ${pending! - 1} 件"`)
     else expect(list).not.toContain('class="nav-badge"')

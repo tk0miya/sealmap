@@ -590,7 +590,7 @@ adminRoutes.get('/admin/proposals', async (c) => {
           <thead><tr><th>状態</th><th>名前</th><th>種</th><th>施設</th><th>提案者</th><th>提案日</th></tr></thead>
           <tbody>
             {proposals.map((p) => (
-              <tr class={p.status === 'approved' ? 'done' : undefined}>
+              <tr class={p.status === 'pending' ? undefined : 'done'}>
                 <td>{p.status === 'pending' ? <strong>{PROPOSAL_STATUS[p.status]}</strong> : PROPOSAL_STATUS[p.status]}</td>
                 <td><a href={`/admin/proposals/${p.id}`}>{p.name}</a></td>
                 <td>{p.species_name}</td>
