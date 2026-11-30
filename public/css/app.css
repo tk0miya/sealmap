@@ -179,6 +179,10 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 /* img の height 属性（400）が残ると aspect-ratio が効かず縦長になるため、height: auto で打ち消す */
 .photo-grid img { aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: var(--photo); width: 100%; height: auto; }
 .photo-grid figcaption { font-size: 11px; color: var(--muted); }
+.photo-strip { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(150px, 30%, 220px); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; padding-bottom: 6px; }
+.photo-strip figure { margin: 0; display: flex; flex-direction: column; gap: 4px; scroll-snap-align: start; }
+.photo-strip img { display: block; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: var(--photo); width: 100%; height: auto; }
+.photo-strip figcaption { font-size: 11px; color: var(--muted); }
 
 /* family */
 .family { display: flex; flex-direction: column; align-items: center; gap: 0; }

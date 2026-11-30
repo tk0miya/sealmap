@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { prefectureName, REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, PhotoStrip, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { canonicalUrl, excerpt, Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -215,6 +215,30 @@ publicRoutes.get('/facilities/:slug', async (c) => {
             <FavoriteButton action={`/favorites/facilities/${f.id}`} on={favorite} label="推し施設" loginNext={user ? undefined : `/facilities/${f.slug}`} />
           </div>
           {f.description && <p style="margin:0;white-space:pre-line">{f.description}</p>}
+          {photos.length > 0 ? (
+            <PhotoStrip photos={photos} />
+          ) : (
+            <p class="small muted" style="margin:0">
+              この施設の写真はまだありません。<a href={user ? `/me/photos/new?facility=${f.slug}` : loginHref(`/me/photos/new?facility=${f.slug}`)}>最初の1枚を投稿</a>しませんか。
+            </p>
+          )}
+        <section class="stack" aria-labelledby="now-h" style="margin-top:12px">
+          <h2 id="now-h">暮らしているアザラシ {current.length > 0 && <span class="small muted">{sealCountLabel(current.length)}</span>}</h2>
+          {current.length === 0 ? (
+            <p class="empty">この施設の個体の情報は準備中です。</p>
+          ) : (
+            <div class="grid" style="--min:160px">
+              {current.map((s) => (
+                <SealCard seal={s} today={today} />
+              ))}
+            </div>
+          )}
+          {f.status !== 'closed' && (
+            <p class="small muted" style="margin:0">
+              掲載されていない子がいたら <a href={`/facilities/${f.slug}/proposals/new`}>登録を提案</a> してください。
+            </p>
+          )}
+        </section>
         </section>
         <aside class="card side">
           <h2 style="font-size:17px">基本情報</h2>
@@ -245,29 +269,6 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           )}
         </aside>
       </div>
-
-      <section class="stack" aria-labelledby="now-h">
-        <h2 id="now-h">暮らしているアザラシ {current.length > 0 && <span class="small muted">{sealCountLabel(current.length)}</span>}</h2>
-        {current.length === 0 ? (
-          <p class="empty">この施設の個体の情報は準備中です。</p>
-        ) : (
-          <div class="grid" style="--min:160px">
-            {current.map((s) => (
-              <SealCard seal={s} today={today} />
-            ))}
-          </div>
-        )}
-        {f.status !== 'closed' && (
-          <p class="small muted" style="margin:0">
-            掲載されていない子がいたら <a href={`/facilities/${f.slug}/proposals/new`}>登録を提案</a> してください。
-          </p>
-        )}
-      </section>
-
-      <section class="card" aria-labelledby="photo-h">
-        <h2 id="photo-h">写真</h2>
-        <PhotoGrid photos={photos} />
-      </section>
 
       <section class="card" aria-labelledby="rep-h">
         <div class="head-row">
