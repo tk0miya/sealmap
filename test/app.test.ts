@@ -288,6 +288,24 @@ describe('写真の投稿', () => {
     return post('/me/photos', form, cookie)
   }
 
+  it('投稿したら、投稿を始めたページに戻る', async () => {
+    const { cookie } = await login()
+    const page = await (await SELF.fetch(`${ORIGIN}/me/photos/new?seal=mizore`, { headers: { cookie, referer: `${ORIGIN}/facilities/kita-misaki` } })).text()
+    expect(page).toContain('aria-label="パンくず"')
+    expect(page).toContain('name="next" value="/facilities/kita-misaki"')
+    const res = await upload(cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-11-23', consent: 'yes', next: '/facilities/kita-misaki' })
+    expect((await res.json<{ redirect: string }>()).redirect).toBe('/facilities/kita-misaki')
+  })
+
+  it('写真の投稿で元のページが分からなければ、写真が載る個体・施設のページに戻る', async () => {
+    const { cookie } = await login()
+    expect(await (await get('/me/photos/new?seal=mizore', cookie)).text()).toContain('name="next" value="/seals/mizore"')
+    expect(await (await get('/me/photos/new?facility=ryuhyo', cookie)).text()).toContain('name="next" value="/facilities/ryuhyo"')
+    expect(await (await get('/me/photos/new', cookie)).text()).toContain('name="next" value="/me"')
+    const res = await upload(cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-11-23', consent: 'yes', next: '//evil.example' })
+    expect((await res.json<{ redirect: string }>()).redirect).toBe('/me')
+  })
+
   it('新しい訪問として投稿すると訪問記録も作られ、保存した画像から撮影データが消えている', async () => {
     const { id, cookie } = await login()
     const res = await upload(cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-11-23', consent: 'yes' })

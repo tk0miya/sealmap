@@ -195,7 +195,7 @@
     if (items.length === 0) return showError('写真を選んでください')
     if (!form.querySelector('input[name=visit_id]:checked')) return showError('どの訪問の写真かを選んでください')
     const data = new FormData()
-    for (const name of ['visit_id', 'new_facility_id', 'new_visited_on']) {
+    for (const name of ['visit_id', 'new_facility_id', 'new_visited_on', 'next']) {
       const el = form.querySelector(name === 'visit_id' ? 'input[name=visit_id]:checked' : `[name=${name}]`)
       if (el) data.append(name, el.value)
     }

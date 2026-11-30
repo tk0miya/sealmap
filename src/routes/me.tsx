@@ -49,7 +49,7 @@ function cameFrom(c: Context<AppEnv>, fallback: string): string {
     return fallback
   }
   if (u.origin !== new URL(c.req.url).origin) return fallback
-  if (/^\/(auth\/|me\/profile|me\/visits\/)/.test(u.pathname)) return fallback
+  if (/^\/(auth\/|me\/profile|me\/visits\/|me\/photos\/)/.test(u.pathname)) return fallback
   return u.pathname + u.search
 }
 
@@ -489,10 +489,17 @@ meRoutes.get('/me/photos/new', async (c) => {
   const preset = sealSlug ? await db.prepare('SELECT id FROM seals WHERE slug = ?').bind(sealSlug).first<number>('id') : null
   const facility = facilitySlug ? facilities.find((f) => f.slug === facilitySlug) : undefined
   const candidates = facility ? visits.filter((v) => v.facility_id === facility.id) : visits
+  // 元のページが分からないときは、写真が載る個体・施設のページに戻す
+  const next = cameFrom(
+    c,
+    preset && sealSlug ? `/seals/${sealSlug}` : facility ? `/facilities/${facility.slug}` : visitId ? '/me/visits' : '/me',
+  )
   return c.html(
     <Layout title="写真を投稿" user={user} nav="me" scripts={['/js/upload.js']}>
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写真を投稿' }]} />
       <h1>写真を投稿</h1>
       <form class="form" data-upload data-preset-seal={preset ? String(preset) : ''} data-today={todayJst()}>
+        <input type="hidden" name="next" value={next} />
         <section class="card">
           <h2>1. 写真を選ぶ</h2>
           <label class="field">写真（JPEG・PNG、最大 {MAX_PHOTOS} 枚）
@@ -534,7 +541,10 @@ meRoutes.get('/me/photos/new', async (c) => {
           <h2>3. 確認して投稿</h2>
           <label class="check"><input type="checkbox" name="consent" value="yes" required /> 自分で撮影した写真で、施設の撮影ルールを守り、他の来館者の顔がはっきり写っていません。sealmap で公開されることに同意します</label>
           <p class="notice error" data-error hidden></p>
-          <div><button class="btn" type="submit" data-submit>投稿する</button></div>
+          <div class="tags" style="align-items:center;gap:12px">
+            <button class="btn" type="submit" data-submit>投稿する</button>
+            <a href={next}>キャンセル</a>
+          </div>
           <span class="small muted">公開されるのは、写真・施設名・訪問した年月・表示名です。投稿するとすぐに公開されます。</span>
         </section>
       </form>
@@ -603,7 +613,7 @@ meRoutes.post('/me/photos', async (c) => {
       await db.batch(stmts)
       created.push(id)
     }
-    return c.json({ ok: true, ids: created, redirect: '/me' })
+    return c.json({ ok: true, ids: created, redirect: safeNext(text(form, 'next'), '/me') })
   } catch (e) {
     if (e instanceof FormError) return c.json({ ok: false, error: e.message }, 400)
     if (e instanceof Error && /jpeg/.test(e.message)) return c.json({ ok: false, error: '画像を読み込めませんでした' }, 400)
