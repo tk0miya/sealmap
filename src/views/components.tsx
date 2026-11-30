@@ -97,6 +97,18 @@ export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
   )
 }
 
+/** パンくず。items の最後は今いるページで、リンクにしない */
+export function Breadcrumb({ items }: { items: { label: string; href?: string }[] }) {
+  return (
+    <nav class="breadcrumb" aria-label="パンくず">
+      {items.flatMap((it, i) => [
+        ...(i > 0 ? [<span>/</span>] : []),
+        it.href ? <a href={it.href}>{it.label}</a> : <span>{it.label}</span>,
+      ])}
+    </nav>
+  )
+}
+
 /** Google アカウントだけで入るため、ログインと新規登録は同じ入口になる。初めての人にも自分向けだと分かる文言にする */
 export const LOGIN_LABEL = 'ログイン / 新規登録'
 

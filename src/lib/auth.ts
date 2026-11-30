@@ -178,10 +178,10 @@ export async function logout(c: Context<AppEnv>): Promise<void> {
   deleteCookie(c, SESSION_COOKIE, { path: '/' })
 }
 
-/** ログイン後の戻り先は同じサイト内のパスに限る */
-export function safeNext(next: string | undefined): string {
+/** ログイン後などの戻り先は同じサイト内のパスに限る */
+export function safeNext(next: string | undefined, fallback = '/me'): string {
   // ブラウザは「/\」を「//」と同じに扱うので、これも外のサイトとみなす
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/me'
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback
   return next
 }
 

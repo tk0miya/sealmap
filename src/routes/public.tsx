@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { prefectureName, REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { canonicalUrl, excerpt, Layout, mapsConfig } from '../views/layout'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -200,9 +200,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
   ])
   return c.html(
     <Layout title={f.name} description={facilityDescription(f, kept, current.length)} url={canonicalUrl(c)} user={user} nav="facilities" maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
-      <nav class="breadcrumb" aria-label="パンくず">
-        <a href="/">トップ</a><span>/</span><a href="/facilities">施設一覧</a><span>/</span><span>{f.name}</span>
-      </nav>
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: '施設一覧', href: '/facilities' }, { label: f.name }]} />
       <div class="row">
         <section class="main stack">
           <div class="tags">
@@ -423,9 +421,7 @@ publicRoutes.get('/seals/:slug', async (c) => {
   )
   return c.html(
     <Layout title={seal.name} description={sealDescription(seal, today)} url={canonicalUrl(c)} user={user} nav="seals">
-      <nav class="breadcrumb" aria-label="パンくず">
-        <a href="/">トップ</a><span>/</span><a href="/seals">個体一覧</a><span>/</span><span>{seal.name}</span>
-      </nav>
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: '個体一覧', href: '/seals' }, { label: seal.name }]} />
       <div class="row">
         <section class="side stack" style="flex-basis:360px">
           <PhotoGrid photos={photos.slice(0, 6)} />
@@ -597,9 +593,7 @@ publicRoutes.get('/species/:slug', async (c) => {
       user={c.get('user')}
       nav="species"
     >
-      <nav class="breadcrumb" aria-label="パンくず">
-        <a href="/">トップ</a><span>/</span><a href="/species">種の図鑑</a><span>/</span><span>{s.name_ja}</span>
-      </nav>
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: '種の図鑑', href: '/species' }, { label: s.name_ja }]} />
       <section class="card">
         <div class="species-head">
           <SpeciesIcon slug={s.slug} size={120} class="hero-icon" />
