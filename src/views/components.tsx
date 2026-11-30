@@ -11,8 +11,9 @@ export function SpeciesIcon({ slug, size = 20, name, class: cls }: { slug: strin
   return <img class={`sp-icon${cls ? ` ${cls}` : ''}`} src={speciesIconUrl(slug)} alt={name ?? ''} title={name} width={size} height={size} />
 }
 
-/** photo は表示する写真の URL。写真がない個体は、写真の代わりに種のアイコンを大きく表示する */
-export function SealCard({ seal, photo, today = todayJst() }: { seal: SealSummary; photo?: string; today?: string }) {
+/** 写真がある個体は写真を、ない個体は写真の代わりに種のアイコンを大きく表示する */
+export function SealCard({ seal, today = todayJst() }: { seal: SealSummary; today?: string }) {
+  const photo = seal.photo_id ? photoUrl(seal.photo_id, 'thumb') : null
   const baby = isBaby(seal.birth_date, seal.death_date, today)
   const icon = speciesIconUrl(seal.species_slug)
   return (
