@@ -55,19 +55,8 @@
   let facilitiesPromise = null
   const facilities = () => (facilitiesPromise ??= fetch('/api/facilities.json').then((r) => r.json()))
 
-  const facilityCard = (f) => {
-    const a = document.createElement('a')
-    a.className = 'facility-card'
-    a.href = '/facilities/' + f.slug
-    const head = document.createElement('span')
-    head.className = 'head-row'
-    const name = document.createElement('span')
-    name.className = 'name'
-    name.textContent = f.name
-    const pref = document.createElement('span')
-    pref.className = 'small muted'
-    pref.textContent = f.prefecture
-    head.append(name, pref)
+  // 会える種のタグ（アイコン付き）。地図のピンには代表の種しか出ないので、吹き出しと一覧で全部を見せる
+  const speciesTags = (f) => {
     const tags = document.createElement('span')
     tags.className = 'tags'
     for (const s of f.species) {
@@ -81,6 +70,23 @@
       t.append(img, s.name)
       tags.append(t)
     }
+    return tags
+  }
+
+  const facilityCard = (f) => {
+    const a = document.createElement('a')
+    a.className = 'facility-card'
+    a.href = '/facilities/' + f.slug
+    const head = document.createElement('span')
+    head.className = 'head-row'
+    const name = document.createElement('span')
+    name.className = 'name'
+    name.textContent = f.name
+    const pref = document.createElement('span')
+    pref.className = 'small muted'
+    pref.textContent = f.prefecture
+    head.append(name, pref)
+    const tags = speciesTags(f)
     if (f.baby) {
       const t = document.createElement('span')
       t.className = 'tag warm'
@@ -130,17 +136,21 @@
     const { AdvancedMarkerElement } = await google.maps.importLibrary('marker')
     const info = new InfoWindow()
 
-    // 吹き出しは施設名（リンク）を見出し欄に置き、本文には補足の 1 行だけを出す
-    const addMarker = (map, f, content, text, zIndex) => {
+    // 吹き出しは施設名（リンク）を見出し欄に置き、本文には補足を短く出す。
+    // 場所は地図で見えているので、都道府県は出さない
+    const infoBody = (...parts) => {
+      const body = document.createElement('div')
+      body.className = 'map-info-body'
+      body.append(...parts)
+      return body
+    }
+    const addMarker = (map, f, content, body, zIndex) => {
       const marker = new AdvancedMarkerElement({ map, position: { lat: f.lat, lng: f.lng }, content, title: f.name, zIndex })
       marker.addListener('click', () => {
         const title = document.createElement('a')
         title.className = 'map-info-title'
         title.href = '/facilities/' + f.slug
         title.textContent = f.name
-        const body = document.createElement('div')
-        body.className = 'map-info-body'
-        body.textContent = text
         info.setHeaderContent(title)
         info.setContent(body)
         info.open({ map, anchor: marker })
@@ -181,7 +191,7 @@
             map,
             f,
             n ? facePinEl(iconOf(f), { badge: String(n), badgeClass: 'warm' }) : unvisitedEl(),
-            n ? n + '回訪問' : 'まだ行っていません',
+            infoBody(n ? n + '回訪問' : 'まだ行っていません'),
             // 訪問済みは未訪問より常に手前に出す。よく行った施設ほど手前
             n ? 1000 + n : 0,
           )
@@ -215,9 +225,13 @@
             (!state.baby || f.baby),
         )
         for (const m of markers) m.map = null
-        markers = hit.map((f) =>
-          addMarker(map, f, pinFor(f), [f.prefecture, sealCountLabel(f.count), visits[f.slug] ? `${visits[f.slug]}回訪問` : ''].filter(Boolean).join(' ・ ')),
-        )
+        markers = hit.map((f) => {
+          const note = document.createElement('div')
+          note.className = 'small muted'
+          note.textContent = [sealCountLabel(f.count), visits[f.slug] ? `${visits[f.slug]}回訪問` : ''].filter(Boolean).join(' ・ ')
+          const body = note.textContent ? infoBody(speciesTags(f), note) : infoBody(speciesTags(f))
+          return addMarker(map, f, pinFor(f), body)
+        })
         if (!root) return
         root.querySelector('[data-result-count]').textContent = `${hit.length} 施設が見つかりました`
         root.querySelector('[data-result-list]').replaceChildren(...hit.map(facilityCard))
