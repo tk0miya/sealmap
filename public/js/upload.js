@@ -80,9 +80,10 @@
     return { blob, w, h }
   }
 
-  const process = async (file) => {
+  /** takenOnHint を渡したときは、撮影データの代わりにそれを撮影日とする */
+  const process = async (file, takenOnHint = null) => {
     const buf = await file.arrayBuffer()
-    const takenOn = readExifDate(buf)
+    const takenOn = takenOnHint ?? readExifDate(buf)
     // 画像の向き（EXIF の Orientation）はブラウザが反映して読み込む
     const bitmap = await createImageBitmap(file)
     const full = await resize(bitmap, FULL_EDGE)
@@ -148,16 +149,18 @@
     }
   }
 
-  filesInput.addEventListener('change', async () => {
-    showError('')
-    const files = [...filesInput.files].slice(0, MAX_PHOTOS)
-    if (filesInput.files.length > MAX_PHOTOS) showError(`写真は ${MAX_PHOTOS} 枚までです。先頭の ${MAX_PHOTOS} 枚を使います。`)
+  /**
+   * 写真を読み込んで一覧を作り直す。sources は { load: () => Promise<{ blob, takenOn }>, failed: 読み込めなかったときの案内 } の並び。
+   * ファイルからでも Google フォトからでも同じ加工を通す
+   */
+  const loadItems = async (sources) => {
     items = []
     previews.replaceChildren()
     submit.disabled = true
-    for (const file of files) {
+    for (const source of sources) {
       try {
-        const p = await process(file)
+        const { blob, takenOn } = await source.load()
+        const p = await process(blob, takenOn)
         const el = document.createElement('div')
         el.className = 'stack'
         el.style.gap = '6px'
@@ -176,13 +179,101 @@
         const item = { ...p, seals: new Set(presetSeal ? [Number(presetSeal)] : []), el }
         items.push(item)
       } catch {
-        showError(`${file.name} を読み込めませんでした。JPEG または PNG で選び直してください。`)
+        showError(source.failed)
       }
     }
     suggestVisit(items.find((i) => i.takenOn)?.takenOn)
     await refreshCandidates()
     submit.disabled = false
+  }
+
+  filesInput.addEventListener('change', async () => {
+    showError('')
+    if (filesInput.files.length > MAX_PHOTOS) showError(`写真は ${MAX_PHOTOS} 枚までです。先頭の ${MAX_PHOTOS} 枚を使います。`)
+    const files = [...filesInput.files].slice(0, MAX_PHOTOS)
+    await loadItems(files.map((file) => ({ failed: `${file.name} を読み込めませんでした。JPEG または PNG で選び直してください。`, load: async () => ({ blob: file, takenOn: null }) })))
   })
+
+  // ---- Google フォトから選ぶ ----
+  // 選択画面は別のタブで開き、選び終わるまでサーバーに問い合わせて待つ。
+  // このサイトは別オリジンの画面との行き来を切る設定（COOP）のため、開いたタブが閉じたかどうかは分からない
+  const google = form.querySelector('[data-google-photos]')
+  if (google) {
+    google.hidden = false
+    const openButton = google.querySelector('[data-google-photos-open]')
+    const statusBox = google.querySelector('[data-google-photos-status]')
+    // 問い合わせの間隔と待つ上限は、選択画面が開いたあとは Google の指示（pollingConfig）に従う。
+    // それまで（同意画面の途中）は、次の値を使う。同意の途中で待つ上限は、サーバーの state の期限と同じ
+    const DEFAULT_POLL_MS = 5000
+    const CONSENT_TIMEOUT_MS = 10 * 60 * 1000
+    let waiting = null
+
+    const setStatus = (msg) => {
+      statusBox.textContent = msg
+    }
+    const randomPick = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    const waitForPicked = async (pick) => {
+      let pollMs = DEFAULT_POLL_MS
+      let deadline = Date.now() + CONSENT_TIMEOUT_MS
+      while (waiting === pick && Date.now() < deadline) {
+        await sleep(pollMs)
+        if (waiting !== pick) return null
+        const res = await fetch(`/me/google-photos/status?pick=${pick}`).catch(() => null)
+        if (!res || !res.ok) continue
+        const json = await res.json()
+        if (json.status === 'ready') return json.items
+        if (json.status === 'expired') throw new Error('Google フォトとの接続が切れました。もう一度選んでください。')
+        if (json.status === 'waiting') {
+          if (json.pollMs) pollMs = json.pollMs
+          if (json.timeoutMs !== null && json.timeoutMs !== undefined) deadline = Date.now() + json.timeoutMs
+        }
+        // none は同意画面の途中なので、そのまま待つ
+      }
+      if (waiting === pick) throw new Error('時間内に写真が選ばれなかったため、待つのをやめました。')
+      return null
+    }
+
+    openButton.addEventListener('click', async () => {
+      showError('')
+      const pick = randomPick()
+      // ポップアップを止められないよう、クリックの処理の中ですぐに開く
+      const tab = window.open(`/me/google-photos/connect?pick=${pick}`, '_blank')
+      if (!tab) return showError('Google フォトの画面を開けませんでした。ポップアップを許可してください。')
+      waiting = pick
+      setStatus(`開いた画面で写真を選んでください（最大 ${MAX_PHOTOS} 枚）。選び終わると、ここに読み込みます。うまく進まないときは、もう一度ボタンを押してください。`)
+      try {
+        const picked = await waitForPicked(pick)
+        if (!picked) return
+        if (picked.length === 0) return setStatus('写真が選ばれませんでした。')
+        if (picked.length > MAX_PHOTOS) showError(`写真は ${MAX_PHOTOS} 枚までです。先頭の ${MAX_PHOTOS} 枚を使います。`)
+        setStatus('選んだ写真を読み込んでいます…')
+        filesInput.value = ''
+        await loadItems(
+          picked.slice(0, MAX_PHOTOS).map((p, i) => ({
+            failed: `Google フォトの ${i + 1} 枚目の写真を取得できませんでした。もう一度選んでください。`,
+            load: async () => {
+              const query = new URLSearchParams({ pick, ref: p.ref, sig: p.sig })
+              const res = await fetch(`/me/google-photos/media?${query}`)
+              if (!res.ok) throw new Error()
+              return { blob: await res.blob(), takenOn: p.takenOn }
+            },
+          })),
+        )
+        setStatus(`Google フォトから ${items.length} 枚を読み込みました。`)
+      } catch (err) {
+        setStatus('')
+        showError(err.message)
+      } finally {
+        if (waiting === pick) {
+          waiting = null
+          // 受け取り終えたら、Google 側の選択とトークンを捨てる
+          fetch('/me/google-photos/finish', { method: 'POST' }).catch(() => {})
+        }
+      }
+    })
+  }
 
   for (const el of form.querySelectorAll('input[name=visit_id], [name=new_facility_id], [name=new_visited_on]')) {
     el.addEventListener('change', refreshCandidates)

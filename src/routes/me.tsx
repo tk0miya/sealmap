@@ -3,6 +3,7 @@ import type { AppEnv } from '../env'
 import { currentUser, logout, requireUser, safeNext } from '../lib/auth'
 import { formatPartialDate, todayJst } from '../lib/dates'
 import { stripJpegMetadata } from '../lib/exif'
+import * as googlePhotos from '../lib/google-photos'
 import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from '../lib/form'
 import { PROPOSAL_BIRTH_ORIGINS, SEX } from '../lib/labels'
 import { prefectureName } from '../lib/prefectures'
@@ -543,6 +544,11 @@ meRoutes.get('/me/photos/new', async (c) => {
             <input type="file" accept="image/*" multiple data-files />
             <span class="hint">送信前に、ブラウザで縮小と位置情報などの撮影データの削除を行います。</span>
           </label>
+          {/* スクリプトが動くときだけ出す */}
+          <div class="stack" style="gap:6px" data-google-photos hidden>
+            <div><button class="btn secondary" type="button" data-google-photos-open>Google フォトから選ぶ</button></div>
+            <span class="small muted" data-google-photos-status aria-live="polite"></span>
+          </div>
           <div class="grid" style="--min:200px" data-previews></div>
           <span class="small muted">写っている子が分からなくても投稿できます。その場合は施設のページに掲載されます。</span>
         </section>
@@ -585,6 +591,13 @@ meRoutes.get('/me/photos/new', async (c) => {
     </Layout>,
   )
 })
+
+// Google フォトから選んだ写真の受け取り（lib/google-photos.ts）
+meRoutes.get('/me/google-photos/connect', (c) => googlePhotos.connect(c, MAX_PHOTOS))
+meRoutes.get('/me/google-photos/callback', (c) => googlePhotos.callback(c, MAX_PHOTOS))
+meRoutes.get('/me/google-photos/status', (c) => googlePhotos.status(c))
+meRoutes.get('/me/google-photos/media', (c) => googlePhotos.media(c))
+meRoutes.post('/me/google-photos/finish', (c) => googlePhotos.finish(c))
 
 /** 訪問した日にその施設にいた個体（写っている子の候補） */
 meRoutes.get('/me/api/seals-at', async (c) => {

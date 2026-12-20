@@ -24,7 +24,10 @@ npm run db:seed:facilities:local
 
 Google Maps の API キーは、Google Cloud で Maps JavaScript API を有効にして発行し、HTTP リファラーを `http://localhost:8787/*` と `https://sealmap.monochrome.jp/*` に制限する。マップ ID（高度なマーカー用）も作成して `GOOGLE_MAPS_MAP_ID` に設定する。キーが未設定でも、地図以外の機能は動く。
 
-Google OAuth のリダイレクト URI には `http://localhost:8787/auth/callback` と、本番の `https://sealmap.monochrome.jp/auth/callback` を登録する。
+Google OAuth のクライアントには、次を設定する。
+
+- リダイレクト URI に、ログイン用の `/auth/callback` と、Google フォトから写真を選ぶための `/me/google-photos/callback` を登録する。それぞれ `http://localhost:8787` と本番の `https://sealmap.monochrome.jp` の両方
+- Google Cloud で Google Photos Picker API を有効にし、OAuth 同意画面のスコープに `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` を加える
 
 ## テスト
 
