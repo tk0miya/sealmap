@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../env'
 import { currentUser, logout, requireUser, safeNext } from '../lib/auth'
-import { formatPartialDate, todayJst } from '../lib/dates'
+import { formatPartialDate, todayJst, yearMonthLabel } from '../lib/dates'
 import { stripJpegMetadata } from '../lib/exif'
 import * as googlePhotos from '../lib/google-photos'
 import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from '../lib/form'
@@ -201,12 +201,13 @@ meRoutes.get('/me', async (c) => {
         </div>
         <div class="grid" style="--min:150px">
           {species.map((s) => {
-            const n = met.get(s.id)
+            const open = q.facilitiesOfSpecies(cards, s.slug)
+            const visited = open.filter((f) => counts.has(f.id)).length
             return (
-              <a href={`/species/${s.slug}`} class={n ? 'facility-card species-tile met' : 'facility-card species-tile unmet'}>
+              <a href={`/me/species/${s.slug}`} class={met.has(s.id) ? 'facility-card species-tile met' : 'facility-card species-tile unmet'}>
                 <SpeciesIcon slug={s.slug} size={64} />
                 <span class="name" style="font-size:15px">{s.name_ja}</span>
-                <span class="small">{n ? `${n} 施設で` : 'まだ会えていません'}</span>
+                <span class="small">{!met.has(s.id) ? 'まだ会えていません' : visited > 0 ? `${visited} / ${open.length} 施設で` : '以前に会えました'}</span>
               </a>
             )
           })}
@@ -295,6 +296,78 @@ function aiPrompt(visitedUrl: string, facilitiesUrl: string): string {
     'このあとの質問や依頼で、必要に応じて参照してください。',
   ].join('\n')
 }
+
+// ---- アザラシ図鑑（種ごと） ----
+
+/**
+ * 種の図鑑ページと同じく、その種にいま会える施設を並べ、訪問した施設を上に出して目立たせる。
+ * まだ行っていない施設も見せて、ほかの施設を回るきっかけにする
+ */
+meRoutes.get('/me/species/:slug', async (c) => {
+  const db = c.env.DB
+  const user = currentUser(c)
+  const sp = await q.getSpeciesBySlug(db, c.req.param('slug'))
+  if (!sp) return c.notFound()
+  const [cards, visits] = await Promise.all([q.facilityCards(db), q.visitsOf(db, user.id)])
+  const visitsAt = (id: number) => visits.filter((v) => v.facility_id === id)
+  const facilities = q.facilitiesOfSpecies(cards, sp.slug)
+  const visited = facilities.filter((f) => visitsAt(f.id).length > 0)
+  const rest = facilities.filter((f) => !visited.includes(f))
+  const pct = facilities.length ? Math.round((visited.length / facilities.length) * 100) : 0
+
+  return c.html(
+    <Layout title={`${sp.name_ja}（アザラシ図鑑）`} user={user} nav="me">
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: `アザラシ図鑑：${sp.name_ja}` }]} />
+      <section class="card">
+        <div class="species-head">
+          <SpeciesIcon slug={sp.slug} size={120} class="hero-icon" />
+          <div class="zukan-head">
+            <h1>{sp.name_ja}</h1>
+            <div class="zukan-progress">
+              <strong>{visited.length}</strong>
+              <span class="muted">/ {facilities.length} 施設に行きました</span>
+            </div>
+            <div class="zukan-bar" aria-hidden="true"><span style={`width:${pct}%`}></span></div>
+            <a class="small" href={`/species/${sp.slug}`}>{sp.name_ja}について →</a>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <h2>{sp.name_ja}に会える施設</h2>
+        {facilities.length === 0 ? (
+          <p class="empty">いま会える施設の登録はありません。</p>
+        ) : (
+          <div class="grid" style="--min:280px">
+            {visited.map((f) => {
+              const vs = visitsAt(f.id)
+              return (
+                <a href={`/facilities/${f.slug}`} class="facility-card visited">
+                  <span class="head-row">
+                    <span class="name">{f.name}</span>
+                    <span class="small muted">{f.prefecture}</span>
+                  </span>
+                  <span class="stamp">訪問 {vs.length}回 ・ 最後に {yearMonthLabel(vs[0].visited_on)}</span>
+                </a>
+              )
+            })}
+            {rest.map((f) => (
+              <a href={`/facilities/${f.slug}`} class="facility-card unvisited">
+                <span class="head-row">
+                  <span class="name">{f.name}</span>
+                  <span class="small muted">{f.prefecture}</span>
+                </span>
+                <span class="tags">
+                  <span class="small">まだ行っていません</span>
+                  {f.baby && <span class="tag warm">赤ちゃん</span>}
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+    </Layout>,
+  )
+})
 
 // ---- プロフィール・退会 ----
 

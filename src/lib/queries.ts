@@ -168,6 +168,11 @@ export async function facilityCards(db: D1Database, today = todayJst()): Promise
   })
 }
 
+/** その種にいま会える施設（閉館した施設を除き、その種を飼育している施設） */
+export function facilitiesOfSpecies(cards: FacilityCard[], speciesSlug: string): FacilityCard[] {
+  return cards.filter((f) => f.status !== 'closed' && f.species.some((x) => x.slug === speciesSlug))
+}
+
 /** 施設が飼育している種（個体の登録とは別に、管理者が登録する） */
 export async function facilitySpecies(
   db: D1Database,
