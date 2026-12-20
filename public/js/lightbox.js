@@ -86,8 +86,10 @@
     }, 180)
   }
 
+  // 写真へのリンク。キャプションの撮影者名のリンクは含めない
+  const PHOTO_LINK = 'figure > a[href]'
   const open = (group, i) => {
-    items = [...group.querySelectorAll('a[href]')].map((a) => {
+    items = [...group.querySelectorAll(PHOTO_LINK)].map((a) => {
       const thumb = a.querySelector('img')
       return {
         full: a.href,
@@ -106,10 +108,10 @@
 
   groups.forEach((group) => {
     group.addEventListener('click', (e) => {
-      const a = e.target.closest('a[href]')
+      const a = e.target.closest(PHOTO_LINK)
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
       e.preventDefault()
-      open(group, [...group.querySelectorAll('a[href]')].indexOf(a))
+      open(group, [...group.querySelectorAll(PHOTO_LINK)].indexOf(a))
     })
   })
 

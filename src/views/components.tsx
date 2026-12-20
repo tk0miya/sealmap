@@ -91,7 +91,7 @@ export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
             <img src={photoUrl(p.id, 'thumb')} alt={`${p.facility_name}で撮影された写真`} loading="lazy" width={400} height={400} />
           </a>
           <figcaption>
-            撮影：{p.display_name} ・ {yearMonthLabel(p.visited_on)}
+            撮影：<a href={`/users/${p.user_id}`}>{p.display_name}</a> ・ {yearMonthLabel(p.visited_on)}
           </figcaption>
         </figure>
       ))}
@@ -109,7 +109,7 @@ export function PhotoStrip({ photos }: { photos: PhotoView[] }) {
             <img src={photoUrl(p.id, 'thumb')} alt={`${p.facility_name}で撮影された写真`} loading="lazy" width={400} height={400} />
           </a>
           <figcaption>
-            撮影：{p.display_name} ・ {yearMonthLabel(p.visited_on)}
+            撮影：<a href={`/users/${p.user_id}`}>{p.display_name}</a> ・ {yearMonthLabel(p.visited_on)}
           </figcaption>
         </figure>
       ))}
