@@ -608,7 +608,7 @@ meRoutes.get('/me/photos/new', async (c) => {
   const facility = facilitySlug ? facilities.find((f) => f.slug === facilitySlug) : undefined
   const candidates = facility ? visits.filter((v) => v.facility_id === facility.id) : visits
   return c.html(
-    <Layout title="写真を投稿" user={user} nav="me" scripts={['/js/upload.js']}>
+    <Layout title="写真を投稿" user={user} nav="me" scripts={['/js/photo-tags.js', '/js/upload.js']}>
       <h1>写真を投稿</h1>
       <form class="form" data-upload data-preset-seal={preset ? String(preset) : ''} data-today={todayJst()}>
         <section class="card">
@@ -623,7 +623,7 @@ meRoutes.get('/me/photos/new', async (c) => {
             <span class="small muted" data-google-photos-status aria-live="polite"></span>
           </div>
           <div class="grid" style="--min:200px" data-previews></div>
-          <span class="small muted">写っている種を選んでください。どの子か分かれば、その子も選んでください。種だけでも種のページに載ります。何も選ばずに投稿することもできます。</span>
+          <span class="small muted">写っている種を選ぶと、その種の子から写っている子を選べます。種だけでも種のページに載ります。何も選ばずに投稿することもできます。</span>
         </section>
         <section class="card">
           <h2>2. どの訪問の写真？</h2>
@@ -767,32 +767,47 @@ meRoutes.get('/me/photos/:id/edit', async (c) => {
   const taggedIds = new Set(tagged.map((t) => t.id))
   const taggedSpeciesIds = new Set(taggedSpecies)
   return c.html(
-    <Layout title="写っているアザラシを編集" user={user} nav="me">
+    <Layout title="写っているアザラシを編集" user={user} nav="me" scripts={['/js/photo-tags.js']}>
       <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写っているアザラシを編集' }]} />
       <h1>写っているアザラシを編集</h1>
-      <form method="post" action={`/me/photos/${photo.id}/seals`} class="card form">
+      <form method="post" action={`/me/photos/${photo.id}/seals`} class="card form" data-photo-tags-form={JSON.stringify(groups)}>
         <img src={photoUrl(photo.id, 'thumb')} alt={`${photo.facility_name}で撮影された写真`} width={400} height={400} style="max-width:240px;height:auto;border-radius:8px" />
         <p class="small muted" style="margin:0">{photo.visited_on} {photo.facility_name}</p>
+        {/* スクリプトが動くときは、投稿の画面と同じチップに置き換える */}
+        <div class="stack" style="gap:6px" data-photo-tags hidden></div>
+        <div class="stack" data-photo-tags-fallback>
         {groups.length === 0 ? (
-          <p class="small muted" style="margin:0">この施設の種と、訪問の日にいた子の登録がありません。</p>
+          <p class="small muted" style="margin:0">この施設の種の登録がありません。</p>
         ) : (
-          groups.map((g) => (
+          <>
             <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px">
-              <legend class="visually-hidden">{g.name_ja}</legend>
-              <label class="check" style="font-weight:700">
-                <input type="checkbox" name="species_id" value={String(g.id)} checked={taggedSpeciesIds.has(g.id) || g.seals.some((s) => taggedIds.has(s.id))} />
-                <SpeciesIcon slug={g.slug} size={24} />{g.name_ja}
-              </label>
-              {g.seals.map((s) => (
-                <label class="check" style="margin-left:28px">
-                  <input type="checkbox" name="seal_id" value={String(s.id)} checked={taggedIds.has(s.id)} />
-                  {s.name}
+              <legend style="font-weight:700">写っている種</legend>
+              {groups.map((g) => (
+                <label class="check">
+                  <input type="checkbox" name="species_id" value={String(g.id)} checked={taggedSpeciesIds.has(g.id) || g.seals.some((s) => taggedIds.has(s.id))} />
+                  <SpeciesIcon slug={g.slug} size={24} />{g.name_ja}
                 </label>
               ))}
             </fieldset>
-          ))
+            <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px">
+              <legend style="font-weight:700">写っている子（分かれば）</legend>
+              {seals.length === 0 ? (
+                <p class="small muted" style="margin:0">この訪問の日にいた子の登録がありません。</p>
+              ) : (
+                groups.flatMap((g) =>
+                  g.seals.map((s) => (
+                    <label class="check">
+                      <input type="checkbox" name="seal_id" value={String(s.id)} checked={taggedIds.has(s.id)} />
+                      <SpeciesIcon slug={g.slug} size={24} name={g.name_ja} />{s.name}
+                    </label>
+                  )),
+                )
+              )}
+            </fieldset>
+          </>
         )}
-        <span class="small muted">写っている種を選んでください。どの子か分かれば、その子も選んでください。種だけでも種のページに載ります。</span>
+        </div>
+        <span class="small muted">種だけでも種のページに載ります。子を選ぶと、その子のページにも載ります。</span>
         <div class="tags" style="align-items:center;gap:12px">
           <button class="btn" type="submit">保存</button>
           <a href="/me">キャンセル</a>

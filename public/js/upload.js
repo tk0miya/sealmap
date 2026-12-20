@@ -13,7 +13,7 @@
   const newVisit = form.querySelector('[data-new-visit]')
   const presetSeal = form.dataset.presetSeal
   /**
-   * species は種のボタンで選んだ種（どの子かまでは選んでいない）。touched は本人が選び直したかどうか（はじめの選択を入れ直さないため）
+   * species は写っている種、seals は写っている子。touched は本人が選び直したかどうか（はじめの選択を入れ直さないため）
    * @type {{full: Blob, thumb: Blob, takenOn: string | null, seals: Set<number>, species: Set<number>, touched: boolean, el: HTMLElement}[]}
    */
   let items = []
@@ -116,71 +116,7 @@
     for (const item of items) renderSealChips(item)
   }
 
-  const chip = (label, pressed, onClick) => {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = 'chip'
-    b.append(label)
-    b.setAttribute('aria-pressed', String(pressed))
-    b.addEventListener('click', onClick)
-    return b
-  }
-
-  /**
-   * 写っている子を種ごとに1行に並べ、行の先頭に種のボタンを置く。
-   * 種のボタンは「この種が写っている」。どの子か分かれば、続けて個体を選ぶ。
-   * 個体を選んだ種は、種のボタンも押された表示にする（個体から種が分かるため）
-   */
-  const renderSealChips = (item) => {
-    const box = item.el.querySelector('[data-seal-chips]')
-    const sealIds = new Set(groups.flatMap((g) => g.seals.map((s) => s.id)))
-    for (const id of [...item.seals]) if (!sealIds.has(id)) item.seals.delete(id)
-    for (const id of [...item.species]) if (!groups.some((g) => g.id === id)) item.species.delete(id)
-    // 飼育している種が1種だけなら、その種をはじめから選んでおく。本人が外せば、そのままにする
-    if (!item.touched && groups.length === 1 && item.seals.size === 0) item.species.add(groups[0].id)
-    if (groups.length === 0) {
-      box.textContent = 'この施設の種と、訪問の日にいた子の登録がありません'
-      return
-    }
-    const rerender = () => {
-      item.touched = true
-      renderSealChips(item)
-    }
-    box.replaceChildren(
-      ...groups.map((g) => {
-        const sealsOfGroup = g.seals.filter((s) => item.seals.has(s.id))
-        const on = item.species.has(g.id) || sealsOfGroup.length > 0
-        const icon = document.createElement('img')
-        icon.className = 'sp-icon'
-        icon.src = `/img/species/${g.slug}.svg`
-        icon.alt = ''
-        icon.width = icon.height = 26
-        const speciesChip = chip(g.name_ja, on, () => {
-          // 外すときは、その種の個体もまとめて外す
-          if (on) {
-            item.species.delete(g.id)
-            for (const s of g.seals) item.seals.delete(s.id)
-          } else item.species.add(g.id)
-          rerender()
-        })
-        speciesChip.classList.add('icon-chip')
-        speciesChip.prepend(icon)
-        const row = document.createElement('div')
-        row.className = 'chips'
-        row.append(
-          speciesChip,
-          ...g.seals.map((s) =>
-            chip(s.name, item.seals.has(s.id), () => {
-              if (item.seals.has(s.id)) item.seals.delete(s.id)
-              else item.seals.add(s.id)
-              rerender()
-            }),
-          ),
-        )
-        return row
-      }),
-    )
-  }
+  const renderSealChips = (item) => window.sealmapPhotoTags.render(item.el.querySelector('[data-seal-chips]'), item, groups)
 
   const suggestVisit = (date) => {
     if (!date || form.querySelector('input[name=visit_id]:checked:not([value=new])')) return
@@ -214,14 +150,11 @@
         img.src = URL.createObjectURL(p.thumb)
         img.alt = '選んだ写真'
         img.style.cssText = 'aspect-ratio:4/3;object-fit:cover;border-radius:10px;width:100%'
-        const label = document.createElement('span')
-        label.className = 'small muted'
-        label.textContent = '写っているアザラシ（任意）'
         const chips = document.createElement('div')
         chips.className = 'stack'
-        chips.style.gap = '16px'
+        chips.style.gap = '6px'
         chips.dataset.sealChips = ''
-        el.append(img, label, chips)
+        el.append(img, chips)
         previews.append(el)
         const item = { ...p, seals: new Set(presetSeal ? [Number(presetSeal)] : []), species: new Set(), touched: false, el }
         items.push(item)
