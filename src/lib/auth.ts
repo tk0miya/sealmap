@@ -91,7 +91,11 @@ export function startLogin(c: Context<AppEnv>): Response {
 
 type IdTokenClaims = { iss: string; aud: string; sub: string; exp: number; nonce?: string; email?: string; email_verified?: boolean }
 
-function decodeJwtPayload(jwt: string): IdTokenClaims {
+/**
+ * ID トークンの署名を検証せず、中身だけを読む。
+ * TLS で Google のトークンエンドポイントから直接受け取った ID トークンにだけ使う
+ */
+export function decodeJwtPayload(jwt: string): IdTokenClaims {
   const part = jwt.split('.')[1]
   const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'))
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (ch) => ch.charCodeAt(0))))
@@ -99,7 +103,6 @@ function decodeJwtPayload(jwt: string): IdTokenClaims {
 
 /**
  * Google から返ってきた認可コードを ID トークンに交換し、ユーザーを作成・特定してセッションを開始する。
- * ID トークンは TLS で Google から直接受け取るため、署名の検証は省略している。
  */
 export async function finishLogin(c: Context<AppEnv>): Promise<Response> {
   const stored = getCookie(c, STATE_COOKIE)
