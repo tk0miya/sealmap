@@ -437,21 +437,29 @@ export async function visitCountsBySlugOf(db: D1Database, userId: number): Promi
 }
 
 /**
- * アザラシ図鑑：訪問した日に、その施設に在籍していた存命の個体の種。
- * 在籍履歴と訪問日から求めるので、あとで個体が移動しても過去の集計は変わらない。
+ * アザラシ図鑑：訪問した日にその施設に在籍していた個体の種と、訪問した施設が飼育している種。
+ * 個体の登録がそろっていない施設でも、行けば図鑑が埋まるようにするため、飼育している種も数える。
  */
 export async function metSpeciesOf(db: D1Database, userId: number): Promise<Map<number, number>> {
   const { results } = await db
     .prepare(
-      `SELECT s.species_id, COUNT(DISTINCT v.facility_id) AS facilities
-         FROM visits v
-         JOIN residences r ON r.facility_id = v.facility_id
-           AND (r.start_date IS NULL OR substr(v.visited_on, 1, length(r.start_date)) >= r.start_date)
-           AND (r.end_date IS NULL OR substr(v.visited_on, 1, length(r.end_date)) <= r.end_date)
-         JOIN seals s ON s.id = r.seal_id
-           AND (s.death_date IS NULL OR substr(v.visited_on, 1, length(s.death_date)) <= s.death_date)
-        WHERE v.user_id = ?
-        GROUP BY s.species_id`,
+      `SELECT species_id, COUNT(DISTINCT facility_id) AS facilities
+         FROM (
+           SELECT s.species_id, v.facility_id
+             FROM visits v
+             JOIN residences r ON r.facility_id = v.facility_id
+               AND (r.start_date IS NULL OR substr(v.visited_on, 1, length(r.start_date)) >= r.start_date)
+               AND (r.end_date IS NULL OR substr(v.visited_on, 1, length(r.end_date)) <= r.end_date)
+             JOIN seals s ON s.id = r.seal_id
+               AND (s.death_date IS NULL OR substr(v.visited_on, 1, length(s.death_date)) <= s.death_date)
+            WHERE v.user_id = ?1
+           UNION
+           SELECT fs.species_id, v.facility_id
+             FROM visits v
+             JOIN facility_species fs ON fs.facility_id = v.facility_id
+            WHERE v.user_id = ?1
+         )
+        GROUP BY species_id`,
     )
     .bind(userId)
     .all<{ species_id: number; facilities: number }>()

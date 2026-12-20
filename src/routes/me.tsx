@@ -197,7 +197,7 @@ meRoutes.get('/me', async (c) => {
       <section class="card" aria-labelledby="zukan-h">
         <div class="head-row">
           <h2 id="zukan-h">アザラシ図鑑</h2>
-          <span class="small muted">種 {met.size} / {species.length}（訪問した日にその施設にいた子から集計）</span>
+          <span class="small muted">種 {met.size} / {species.length}（訪問した施設で飼育している種と、訪問した日にいた子の種から集計）</span>
         </div>
         <div class="grid" style="--min:150px">
           {species.map((s) => {
