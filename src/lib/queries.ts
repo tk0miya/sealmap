@@ -306,23 +306,21 @@ export async function familyOf(db: D1Database, seal: Seal): Promise<Family> {
   return { father, mother, siblings, children, partners }
 }
 
+export type RecentUpdate =
+  | { kind: 'seal'; updated_at: string; seal: SealSummary }
+  | { kind: 'facility'; updated_at: string; facility: Facility }
+
 /** 最近更新されたページ（編集履歴は持たないため updated_at の新しい順） */
-export async function recentlyUpdated(
-  db: D1Database,
-  limit = 5,
-): Promise<{ kind: 'facility' | 'seal'; url: string; name: string; sub: string; sp_slug: string; updated_at: string }[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT * FROM (
-         SELECT 'facility' AS kind, '/facilities/' || slug AS url, name, '' AS sub, '' AS sp_slug, updated_at FROM facilities
-         UNION ALL
-         SELECT 'seal' AS kind, '/seals/' || s.id AS url, s.name, sp.name_ja AS sub, sp.slug AS sp_slug, s.updated_at
-           FROM seals s JOIN species sp ON sp.id = s.species_id
-       ) ORDER BY updated_at DESC LIMIT ?`,
-    )
-    .bind(limit)
-    .all<{ kind: 'facility' | 'seal'; url: string; name: string; sub: string; sp_slug: string; updated_at: string }>()
-  return results
+export async function recentlyUpdated(db: D1Database, limit = 6): Promise<RecentUpdate[]> {
+  const [seals, facilities] = await Promise.all([
+    db.prepare(`${SEAL_SUMMARY_SQL} ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`).bind(limit).all<SealSummary>(),
+    db.prepare('SELECT * FROM facilities ORDER BY updated_at DESC, id DESC LIMIT ?').bind(limit).all<Facility>(),
+  ])
+  const items: RecentUpdate[] = [
+    ...seals.results.map((seal) => ({ kind: 'seal' as const, updated_at: seal.updated_at, seal })),
+    ...facilities.results.map((facility) => ({ kind: 'facility' as const, updated_at: facility.updated_at, facility })),
+  ]
+  return items.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, limit)
 }
 
 /** 今日が誕生日の個体（生年月日が日まで分かっている存命の個体） */

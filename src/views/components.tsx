@@ -1,6 +1,7 @@
 import { ageLabel, isBaby, todayJst, yearMonthLabel } from '../lib/dates'
-import { SEX } from '../lib/labels'
-import type { FacilityCard as FacilityCardData, PhotoView, SealSummary } from '../lib/queries'
+import { FACILITY_KIND, SEX } from '../lib/labels'
+import { prefectureName } from '../lib/prefectures'
+import type { Facility, FacilityCard as FacilityCardData, PhotoView, SealSummary } from '../lib/queries'
 
 import { speciesIconUrl } from '../lib/species-icons'
 
@@ -12,7 +13,8 @@ export function SpeciesIcon({ slug, size = 20, name, class: cls }: { slug: strin
 }
 
 /** 写真がある個体は写真を、ない個体は写真の代わりに種のアイコンを大きく表示する */
-export function SealCard({ seal, today = todayJst() }: { seal: SealSummary; today?: string }) {
+/** extra はカードの末尾に添える一行（例: 更新日） */
+export function SealCard({ seal, today = todayJst(), extra }: { seal: SealSummary; today?: string; extra?: string }) {
   const photo = seal.photo_id ? photoUrl(seal.photo_id, 'thumb') : null
   const baby = isBaby(seal.birth_date, seal.death_date, today)
   const icon = speciesIconUrl(seal.species_slug)
@@ -38,6 +40,26 @@ export function SealCard({ seal, today = todayJst() }: { seal: SealSummary; toda
         </span>
         <span class="small muted">{ageLabel(seal.birth_date, !!seal.birth_date_estimated, seal.death_date, today)}</span>
         <span class="small muted">{seal.facility_name ?? '所在不明'}</span>
+        {extra && <span class="small muted">{extra}</span>}
+      </span>
+    </a>
+  )
+}
+
+/** 個体のカード（SealCard）と並べるための、同じ形の施設のカード */
+export function FacilityTile({ facility, extra }: { facility: Facility; extra?: string }) {
+  return (
+    <a href={`/facilities/${facility.slug}`} class="seal-card facility">
+      <span class="top">
+        <span class="pic-wrap">
+          <span class="pic no-photo"><img src="/img/facility.svg" alt="" width={112} height={112} /></span>
+        </span>
+      </span>
+      <span class="body">
+        <span class="name">{facility.name}</span>
+        <span class="small muted">{facility.kind === 'other' ? '施設' : FACILITY_KIND[facility.kind]}</span>
+        <span class="small muted">{prefectureName(facility.prefecture_code)}</span>
+        {extra && <span class="small muted">{extra}</span>}
       </span>
     </a>
   )

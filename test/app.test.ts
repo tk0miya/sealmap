@@ -18,6 +18,22 @@ describe('公開ページ', () => {
     expect((await get('/seals/nobody')).status).toBe(404)
   })
 
+  it('トップページの最近更新されたページは、個体と施設を更新の新しい順にカードで並べる', async () => {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE seals SET updated_at = '2000-01-01 00:00:00'"),
+      env.DB.prepare("UPDATE facilities SET updated_at = '2000-01-01 00:00:00'"),
+      env.DB.prepare("UPDATE seals SET updated_at = '2026-12-02 00:00:00' WHERE id = 3"),
+      env.DB.prepare("UPDATE facilities SET updated_at = '2026-12-01 00:00:00' WHERE slug = 'kita-misaki'"),
+    ])
+    const html = await (await get('/')).text()
+    const section = html.slice(html.indexOf('id="recent-h"'), html.indexOf('</section>', html.indexOf('id="recent-h"')))
+    const seal = section.indexOf('href="/seals/3" class="seal-card')
+    const facility = section.indexOf('href="/facilities/kita-misaki" class="seal-card facility"')
+    expect(seal).toBeGreaterThan(-1)
+    expect(facility).toBeGreaterThan(seal)
+    expect(section).toContain('2026-12-02 更新')
+  })
+
   it('シェアされたときのために、ページごとの説明と URL・共通の画像を OGP で出す。クエリは URL から除く', async () => {
     const html = await (await get('/seals/3?from=x')).text()
     expect(html).toContain('<meta property="og:title" content="みぞれ"/>')
