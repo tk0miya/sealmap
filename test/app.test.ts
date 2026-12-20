@@ -298,6 +298,55 @@ describe('訪問記録と訪問レポート', () => {
     // 流氷の丘水族館は、在籍していた子もいま飼育している種もゴマフアザラシ。1施設として数える
     expect([...(await metSpeciesOf(env.DB, id)).entries()]).toEqual([[1, 1]])
   })
+
+  it('種ごとの図鑑は、いま会える施設のうち訪問した施設を上に出し、訪問回数を添える', async () => {
+    const { cookie } = await login()
+    await post('/me/visits', { facility_id: '2', visited_on: '2021-06-01' }, cookie)
+    await post('/me/visits', { facility_id: '2', visited_on: '2024-06-01' }, cookie)
+    const res = await get('/me/species/spotted-seal', cookie)
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    // ゴマフアザラシに会える施設のうち、行ったのは流氷の丘水族館だけ。ほかのテストで施設が増えるので、総数は決め打ちしない
+    expect(html).toMatch(/<strong>1<\/strong><span class="muted">\/ \d+ 施設に行きました<\/span>/)
+    const visited = html.slice(html.indexOf('facility-card visited'), html.indexOf('</a>', html.indexOf('facility-card visited')))
+    expect(visited).toContain('流氷の丘水族館')
+    expect(visited).toContain('訪問 2回 ・ 最後に 2024年6月')
+    expect(html.indexOf('流氷の丘水族館')).toBeLessThan(html.indexOf('北のみさき海洋館'))
+    const unvisited = html.slice(html.indexOf('facility-card unvisited'), html.indexOf('</a>', html.indexOf('facility-card unvisited')))
+    expect(unvisited).toContain('北のみさき海洋館')
+    expect(unvisited).toContain('まだ行っていません')
+  })
+
+  it('マイページの図鑑は、種ごとの図鑑と同じく「訪問した施設 / いま会える施設」を出す', async () => {
+    const { cookie } = await login()
+    await post('/me/visits', { facility_id: '2', visited_on: '2021-06-01' }, cookie)
+    const html = await (await get('/me', cookie)).text()
+    const tile = html.slice(html.indexOf('href="/me/species/spotted-seal"'), html.indexOf('</a>', html.indexOf('href="/me/species/spotted-seal"')))
+    expect(tile).toMatch(/>1 \/ \d+ 施設で</)
+  })
+
+  it('マイページの図鑑は、閉館した施設でだけ会えた種を「以前に会えました」と出す', async () => {
+    const { id, cookie } = await login()
+    // ワモンアザラシを飼育していた施設が閉館した。いまワモンアザラシに会える施設はない
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO facilities (id, slug, name, name_kana, kind, prefecture_code, status) VALUES (90, 'closed-aquarium', '閉館した水族館', 'へいかんしたすいぞくかん', 'aquarium', 1, 'closed')`,
+      ),
+      env.DB.prepare(`INSERT INTO facility_species (facility_id, species_id) SELECT 90, id FROM species WHERE slug = 'ringed-seal'`),
+      env.DB.prepare(`INSERT INTO visits (user_id, facility_id, visited_on) VALUES (?, 90, '2020-05-01')`).bind(id),
+    ])
+    const html = await (await get('/me', cookie)).text()
+    const start = html.indexOf('href="/me/species/ringed-seal"')
+    const tile = html.slice(start, html.indexOf('</a>', start))
+    expect(tile).toContain('species-tile met')
+    expect(tile).toContain('以前に会えました')
+  })
+
+  it('種ごとの図鑑はログインが必要で、知らない種は 404 にする', async () => {
+    expect((await get('/me/species/spotted-seal')).status).toBe(302)
+    const { cookie } = await login()
+    expect((await get('/me/species/no-such-seal', cookie)).status).toBe(404)
+  })
 })
 
 describe('公開プロフィール', () => {

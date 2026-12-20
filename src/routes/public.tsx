@@ -588,7 +588,7 @@ publicRoutes.get('/species/:slug', async (c) => {
   const db = c.env.DB
   const s = await q.getSpeciesBySlug(db, c.req.param('slug'))
   if (!s) return c.notFound()
-  const facilities = (await q.facilityCards(db)).filter((f) => f.status !== 'closed' && f.species.some((x) => x.slug === s.slug))
+  const facilities = q.facilitiesOfSpecies(await q.facilityCards(db), s.slug)
   return c.html(
     <Layout
       title={s.name_ja}
