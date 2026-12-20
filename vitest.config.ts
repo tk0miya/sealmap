@@ -12,6 +12,7 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             GOOGLE_CLIENT_ID: 'test-client-id',
             GOOGLE_CLIENT_SECRET: 'test-client-secret',
+            GOOGLE_PHOTOS_PICKER: '1',
             ADMIN_EMAILS: 'admin@example.com',
           },
         },

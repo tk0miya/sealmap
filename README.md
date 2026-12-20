@@ -26,6 +26,12 @@ Google Maps の API キーは、Google Cloud で Maps JavaScript API を有効�
 
 Google OAuth のリダイレクト URI には `http://localhost:8787/auth/callback` と、本番の `https://sealmap.monochrome.jp/auth/callback` を登録する。
 
+Google フォトから写真を選ぶ機能（`GOOGLE_PHOTOS_PICKER=1`）を使うときは、同じ OAuth クライアントについて次も設定する。
+
+- Google Cloud で Google Photos Picker API を有効にする
+- OAuth 同意画面のスコープに `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` を加える
+- リダイレクト URI に `http://localhost:8787/me/google-photos/callback` と `https://sealmap.monochrome.jp/me/google-photos/callback` を加える
+
 ## テスト
 
 ```bash

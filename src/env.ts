@@ -8,6 +8,8 @@ export type Bindings = {
   GOOGLE_MAPS_API_KEY?: string
   /** 高度なマーカーに必要なマップ ID。未設定ならデモ用の ID を使う */
   GOOGLE_MAPS_MAP_ID?: string
+  /** '1' のとき、写真の投稿で Google フォトから選べるようにする（Google Cloud で Picker API の設定が要る） */
+  GOOGLE_PHOTOS_PICKER?: string
   /** カンマ区切り。ログイン時にこのメールアドレスのユーザーを管理者にする */
   ADMIN_EMAILS?: string
 }
