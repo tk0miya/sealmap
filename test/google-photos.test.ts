@@ -96,14 +96,14 @@ describe('Google フォトから写真を選ぶ', () => {
     // 署名の合わない取得先には、トークンを送らない
     expect((await get(mediaUrl('https://evil.example/steal', item.sig), all)).status).toBe(404)
     expect((await get(mediaUrl(item.ref, '0'.repeat(64)), all)).status).toBe(404)
-    expect(calls.some((c) => c.url.startsWith('https://evil.example'))).toBe(false)
+    expect(calls.some((c) => new URL(c.url).hostname === 'evil.example')).toBe(false)
 
     // 署名の鍵は選択ごとに作るので、選び直したら前の署名は使えない
     const again = await get(`/me/google-photos/connect?pick=${PICK}`, all)
     const renewed = [...all.split('; ').filter((c) => !c.startsWith('gp_session=')), cookiesOf(again)].join('; ')
     expect((await get(mediaUrl(item.ref, item.sig), renewed)).status).toBe(404)
     // Google の API にはトークンを付けて問い合わせる
-    expect(calls.filter((c) => c.url.startsWith('https://photospicker.googleapis.com')).every((c) => c.auth === 'Bearer access-1')).toBe(true)
+    expect(calls.filter((c) => new URL(c.url).hostname === 'photospicker.googleapis.com').every((c) => c.auth === 'Bearer access-1')).toBe(true)
 
     // 受け取り終えたら、選択のセッションを消し、トークンを捨てる
     const done = await post('/me/google-photos/finish', {}, all)
