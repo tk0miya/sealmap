@@ -164,9 +164,10 @@ meRoutes.get('/me', async (c) => {
             <a href={`/users/${user.publicId}`}>公開プロフィールを見る →</a>
             <details>
               <summary class="small">AI（Muse など）に訪問した施設を教えよう</summary>
-              <p class="small muted">このプロンプトを AI のチャットに貼り付けると、訪問した施設をふまえて、次に行く施設の相談などができます。記録を追加してから AI に届くまで、最大10分かかります。</p>
+              <p class="small muted">このプロンプトを AI のチャットに貼り付けると、訪問した施設をふまえて、次に行く施設の相談などができます。</p>
               <button class="btn secondary small" type="button" data-copy hidden>プロンプトをコピー</button>
               <pre class="prompt" data-prompt>{sharePrompt}</pre>
+              <p class="small muted">記録を追加してから AI に届くまで、最大10分かかります。</p>
             </details>
           </div>
         </section>
