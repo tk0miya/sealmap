@@ -394,36 +394,37 @@ export async function visitCountsOf(db: D1Database, userId: number): Promise<Map
   return new Map(results.map((r) => [r.facility_id, r.n]))
 }
 
-/**
- * 公開している訪問済みの施設。訪問日は出さず、施設ごとの回数だけを返す。
- * 鍵が見つからない（公開をやめた・退会した）か、利用停止中なら null
- */
-export async function publicVisitedFacilities(
-  db: D1Database,
-  token: string,
-): Promise<{
-  name: string
-  facilities: { slug: string; name: string; prefecture: string; address: string; official_url: string; visits: number }[]
-} | null> {
-  const user = await db
-    .prepare('SELECT id, display_name FROM users WHERE visits_share_token = ? AND banned_at IS NULL')
-    .bind(token)
-    .first<{ id: number; display_name: string | null }>()
-  if (!user) return null
+/** 公開プロフィールを出せるユーザー。表示名を決めていない・利用停止中なら null */
+export async function publicUser(db: D1Database, id: number): Promise<{ id: number; display_name: string } | null> {
+  return db
+    .prepare('SELECT id, display_name FROM users WHERE id = ? AND display_name IS NOT NULL AND banned_at IS NULL')
+    .bind(id)
+    .first()
+}
+
+export type PublicVisit = {
+  visited_on: string
+  nth: number
+  facility_slug: string
+  facility_name: string
+  prefecture_code: number
+  address: string
+  official_url: string
+}
+
+/** 公開する訪問履歴。メモと感想は含めない（感想は訪問レポートとして別に公開する） */
+export async function publicVisitsOf(db: D1Database, userId: number): Promise<PublicVisit[]> {
   const { results } = await db
     .prepare(
-      `SELECT f.slug, f.name, f.prefecture_code, f.address, f.official_url, COUNT(*) AS visits
+      `SELECT v.visited_on, f.slug AS facility_slug, f.name AS facility_name, f.prefecture_code, f.address, f.official_url,
+              ROW_NUMBER() OVER (PARTITION BY v.facility_id ORDER BY v.visited_on, v.id) AS nth
          FROM visits v JOIN facilities f ON f.id = v.facility_id
         WHERE v.user_id = ?
-        GROUP BY f.id
-        ORDER BY f.prefecture_code, f.name_kana`,
+        ORDER BY v.visited_on DESC, v.id DESC`,
     )
-    .bind(user.id)
-    .all<{ slug: string; name: string; prefecture_code: number; address: string; official_url: string; visits: number }>()
-  return {
-    name: user.display_name ?? '',
-    facilities: results.map(({ prefecture_code, ...r }) => ({ ...r, prefecture: prefectureName(prefecture_code) })),
-  }
+    .bind(userId)
+    .all<PublicVisit>()
+  return results
 }
 
 /** 施設の slug ごとの訪問回数（ブラウザ側の地図に渡す） */
@@ -461,6 +462,7 @@ export type VisitReport = {
   id: number
   public_comment: string
   visited_on: string
+  user_id: number
   display_name: string
   nth: number
 }
@@ -470,7 +472,7 @@ export async function visitReportsAt(db: D1Database, facilityId: number, limit =
   const { results } = await db
     .prepare(
       `SELECT * FROM (
-         SELECT v.id, v.public_comment, v.comment_status, v.visited_on, u.display_name,
+         SELECT v.id, v.user_id, v.public_comment, v.comment_status, v.visited_on, u.display_name,
                 ROW_NUMBER() OVER (PARTITION BY v.user_id ORDER BY v.visited_on, v.id) AS nth
            FROM visits v JOIN users u ON u.id = v.user_id
           WHERE v.facility_id = ? AND u.banned_at IS NULL

@@ -281,7 +281,7 @@ publicRoutes.get('/facilities/:slug', async (c) => {
             <Avatar name={r.display_name} />
             <div class="stack" style="gap:6px">
               <div class="tags" style="align-items:baseline">
-                <strong>{r.display_name}</strong>
+                <a href={`/users/${r.user_id}`}><strong>{r.display_name}</strong></a>
                 <span class="tag ok">{yearMonthLabel(r.visited_on)}に訪問</span>
                 <span class="small muted">{r.nth === 1 ? 'はじめての訪問' : `${r.nth}回目の訪問`}</span>
               </div>
@@ -533,7 +533,7 @@ publicRoutes.get('/seals/:id{[0-9]+}', async (c) => {
             <Avatar name={cm.display_name} />
             <div class="stack" style="gap:6px;flex:1">
               <div class="tags" style="align-items:baseline">
-                <strong>{cm.display_name}</strong>
+                <a href={`/users/${cm.user_id}`}><strong>{cm.display_name}</strong></a>
                 <span class="small muted">{cm.created_at.slice(0, 10)}</span>
                 {cm.visited_on && <span class="tag ok">{yearMonthLabel(cm.visited_on)}に会いました</span>}
               </div>
@@ -624,6 +624,60 @@ publicRoutes.get('/species/:slug', async (c) => {
   )
 })
 
+// ---- ユーザーの公開プロフィール ----
+
+publicRoutes.get('/users/:id{[0-9]+}', async (c) => {
+  const db = c.env.DB
+  const viewer = c.get('user')
+  const u = await q.publicUser(db, Number(c.req.param('id')))
+  if (!u) return c.notFound()
+  const [visits, facilities] = await Promise.all([q.publicVisitsOf(db, u.id), q.listFacilities(db)])
+  const counts = new Map<string, number>()
+  for (const v of visits) counts.set(v.facility_slug, (counts.get(v.facility_slug) ?? 0) + 1)
+  const openCount = facilities.filter((f) => f.status !== 'closed').length
+  return c.html(
+    <Layout
+      title={`${u.display_name} さんの訪問記録`}
+      description={`${u.display_name} さんが訪れた、アザラシに会える水族館・動物園。${counts.size} 施設・のべ ${visits.length} 回。`}
+      url={canonicalUrl(c)}
+      user={viewer}
+      maps={mapsConfig(c.env)}
+      scripts={['/js/map.js']}
+    >
+      <section class="card">
+        <div class="head-row">
+          <h1>{u.display_name} さんの訪問記録</h1>
+          {viewer?.id === u.id && <a class="btn plain small" href="/me">マイページへ</a>}
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="visit-h">
+        <div class="head-row">
+          <h2 id="visit-h">全国制覇マップ</h2>
+          <span class="muted"><strong style="font-size:22px;color:var(--warm-ink)">{counts.size}</strong> / {openCount} 施設 ・ のべ {visits.length} 回</span>
+        </div>
+        <div class="map" data-map="visits" data-visits={JSON.stringify(Object.fromEntries(counts))}></div>
+      </section>
+
+      <section class="card" aria-labelledby="log-h">
+        <h2 id="log-h">訪問履歴</h2>
+        {visits.length === 0 ? (
+          <p class="muted small">まだ訪問記録がありません。</p>
+        ) : (
+          <ul class="list">
+            {visits.map((v) => (
+              <li class="head-row">
+                <a href={`/facilities/${v.facility_slug}`}><strong>{v.facility_name}</strong></a>
+                <span class="small muted">{v.visited_on}・{v.nth}回目</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </Layout>,
+  )
+})
+
 publicRoutes.get('/search', (c) =>
   c.html(
     <Layout title="検索" user={c.get('user')} scripts={['/js/search.js']}>
@@ -686,23 +740,34 @@ publicRoutes.get('/api/search-index.json', async (c) => {
   return c.json(await q.searchIndex(c.env.DB))
 })
 
-/** 本人が公開している訪問済みの施設。URL の鍵を知っている人だけが開ける */
-publicRoutes.get('/api/visited/:file{[A-Za-z0-9_-]+\\.json}', async (c) => {
-  const data = await q.publicVisitedFacilities(c.env.DB, c.req.param('file').slice(0, -'.json'.length))
-  if (!data) return c.json({ error: 'not found' }, 404)
+/** ユーザーの訪問履歴の JSON。AI などのツールに読ませる */
+publicRoutes.get('/users/:id{[0-9]+}/visits.json', async (c) => {
+  const db = c.env.DB
+  const u = await q.publicUser(db, Number(c.req.param('id')))
+  if (!u) return c.json({ error: 'not found' }, 404)
+  const visits = await q.publicVisitsOf(db, u.id)
+  const facilities = new Map<string, { slug: string; name: string; prefecture: string; address: string; url: string; official_url: string; visits: number; visited_on: string[] }>()
+  // 古い訪問から並べる
+  for (const v of [...visits].reverse()) {
+    let f = facilities.get(v.facility_slug)
+    if (!f) {
+      f = {
+        slug: v.facility_slug,
+        name: v.facility_name,
+        prefecture: prefectureName(v.prefecture_code),
+        address: v.address,
+        url: new URL(`/facilities/${v.facility_slug}`, c.req.url).toString(),
+        official_url: v.official_url,
+        visits: 0,
+        visited_on: [],
+      }
+      facilities.set(v.facility_slug, f)
+    }
+    f.visits += 1
+    f.visited_on.push(v.visited_on)
+  }
   c.header('cache-control', USER_DATA_CACHE)
-  return c.json({
-    name: data.name,
-    facilities: data.facilities.map((f) => ({
-      slug: f.slug,
-      name: f.name,
-      prefecture: f.prefecture,
-      address: f.address,
-      url: new URL(`/facilities/${f.slug}`, c.req.url).toString(),
-      official_url: f.official_url,
-      visits: f.visits,
-    })),
-  })
+  return c.json({ name: u.display_name, url: new URL(`/users/${u.id}`, c.req.url).toString(), facilities: [...facilities.values()] })
 })
 
 publicRoutes.get('/photos/:id/:size{full|thumb}', async (c) => {
