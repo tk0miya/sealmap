@@ -7,6 +7,9 @@ import * as q from '../lib/queries'
 import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, PhotoStrip, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { canonicalUrl, excerpt, Layout, mapsConfig } from '../views/layout'
 
+/** プライバシーポリシーに載せる問い合わせ先 */
+const CONTACT_EMAIL = 'i.tkomiya@gmail.com'
+
 export const publicRoutes = new Hono<AppEnv>()
 
 publicRoutes.get('/', async (c) => {
@@ -703,6 +706,91 @@ publicRoutes.get('/about', (c) =>
         <h1>このサイトについて</h1>
         <p>sealmap は、国内の水族館・動物園で暮らすアザラシの情報をまとめたファンサイトです。掲載情報は各施設の公式発表などをもとにしています。最新の情報は各施設の公式サイトでご確認ください。</p>
         <p>投稿された写真の著作権は撮影者にあります。写真は sealmap 上での掲載のためにだけ使い、撮影者の許可なく他で利用することはできません。</p>
+      </section>
+    </Layout>,
+  ),
+)
+
+publicRoutes.get('/privacy', (c) =>
+  c.html(
+    <Layout title="プライバシーポリシー" description="sealmap での利用者の情報の扱いについて。" url={canonicalUrl(c)} user={c.get('user')}>
+      <section class="card">
+        <h1>プライバシーポリシー</h1>
+        <p>sealmap（以下「本サイト」）は、sealmap 運営者が運営しています。本サイトで利用者の情報をどのように受け取り、使い、守るかを定めます。</p>
+
+        <h2>受け取る情報</h2>
+        <h3>Google アカウントでのログイン</h3>
+        <ul>
+          <li>Google のユーザー ID を受け取り、利用者を見分けるために保存します。</li>
+          <li>メールアドレスは、ログインのときに管理者かどうかを判定するためだけに使い、保存しません。</li>
+          <li>Google アカウントの名前やプロフィール写真は受け取りません。表示名は、初めてログインしたときに利用者が決めます。</li>
+        </ul>
+        <h3>利用者が登録する情報</h3>
+        <ul>
+          <li>表示名</li>
+          <li>推し（お気に入りの個体・施設）</li>
+          <li>訪問記録（施設・行った日・メモ・感想）</li>
+          <li>写真と、写っている個体</li>
+          <li>個体へのコメント</li>
+          <li>個体の登録提案</li>
+        </ul>
+        <h3>写真</h3>
+        <p>写真は送信する前に、利用者のブラウザで縮小し、撮影場所（位置情報）などの撮影データを取り除きます。サーバーでも撮影データを取り除いてから保存します。撮影日は、訪問記録を選ぶ手助けのためにブラウザの中でだけ読み取り、保存しません。</p>
+        <h3>Cookie</h3>
+        <p>ログインした状態を保つための Cookie と、Google フォトから写真を選ぶ間だけ使う Cookie を使います。広告や、ほかのサイトをまたいだ追跡のための Cookie は使いません。アクセス解析のツールも使っていません。</p>
+
+        <h2>Google フォトから受け取る情報</h2>
+        <p>写真を投稿するときに、Google フォトから写真を選べます。このとき、次のとおりに扱います。</p>
+        <ul>
+          <li>Google に求める許可は、Google フォトで利用者が選んだ写真や動画を参照する許可（<code>photospicker.mediaitems.readonly</code>）だけです。利用者が選んでいない写真や、アルバム、ライブラリの内容は受け取りません。</li>
+          <li>選ばれた写真を、投稿の画面に読み込むためにだけ使います。読み込んだ写真は、ほかの写真と同じように縮小し、撮影データを取り除きます。本サイトに保存するのは、利用者が投稿した写真だけです。</li>
+          <li>撮影日は、訪問記録を選ぶ手助けのためにだけ使い、保存しません。</li>
+          <li>Google から受け取るアクセストークンは、データベースに保存しません。利用者のブラウザの Cookie に最長 1 時間だけ置き、写真を読み込み終えたら破棄します。長く使える許可（リフレッシュトークン）は受け取りません。</li>
+          <li>Google フォトから受け取った情報を、第三者に提供したり販売したりしません。広告や、AI・機械学習のモデルの学習にも使いません。</li>
+          <li>本サイトの Google API から受け取った情報の利用と、ほかのアプリへの転送は、<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API サービスのユーザーデータに関するポリシー</a>（限定使用の要件を含む）に従います。</li>
+          <li>本サイトへの許可は、<a href="https://myaccount.google.com/permissions">Google アカウントの「サードパーティ製のアプリとサービス」</a>からいつでも取り消せます。</li>
+        </ul>
+
+        <h2>情報の使い道</h2>
+        <ul>
+          <li>ログインした状態を保ち、利用者を見分けるため</li>
+          <li>利用者が登録した推し・訪問記録・写真・感想・コメントを表示するため</li>
+          <li>不適切な投稿の非表示や、利用停止などの対応のため</li>
+        </ul>
+
+        <h2>公開される情報</h2>
+        <p>次の情報は、投稿するとすぐに本サイトで公開されます。</p>
+        <ul>
+          <li>表示名</li>
+          <li>写真と、写っている個体</li>
+          <li>写真や感想に添える、施設名・訪問した年月・何回目の訪問か</li>
+          <li>感想</li>
+          <li>個体へのコメントと、その投稿日・その子に会った年月</li>
+          <li>利用者ごとの訪問記録のページに、訪問した施設と日付。このページは、投稿に添えた表示名からたどれます</li>
+        </ul>
+        <p>訪問記録のメモは、本人以外には公開しません。</p>
+
+        <h2>第三者への提供</h2>
+        <p>利用者の情報を第三者に提供したり販売したりしません。ただし、法令に基づく場合を除きます。本サイトの運営には、次のサービスを使っています。</p>
+        <ul>
+          <li><strong>Cloudflare</strong>：本サイトの配信と、データ・写真の保存に使います。配信やセキュリティのため、IP アドレスなどの通信の情報が Cloudflare で処理されます。</li>
+          <li><strong>Google</strong>：ログイン、地図（Google マップ）、文字の表示（Google Fonts）、Google フォトからの写真の選択に使います。地図や文字を表示するとき、利用者のブラウザから Google に IP アドレスなどが送られます。詳しくは <a href="https://policies.google.com/privacy">Google のプライバシーポリシー</a>をご覧ください。</li>
+        </ul>
+
+        <h2>削除と退会</h2>
+        <ul>
+          <li>訪問記録・写真・感想・コメントは、本人がいつでも削除できます。</li>
+          <li>退会すると、その利用者の推し・訪問記録・写真・感想・コメント・登録提案をすべて削除します。ただし、登録提案が承認されて登録された個体は、本サイトの掲載情報として残ります。</li>
+          <li>削除したデータは、障害に備えたデータベースの復元用の記録に、最長 30 日残ることがあります。</li>
+        </ul>
+
+        <h2>このポリシーの変更</h2>
+        <p>このポリシーを変更するときは、このページでお知らせします。</p>
+
+        <h2>お問い合わせ</h2>
+        <p>このポリシーや、利用者の情報の扱いについてのお問い合わせは、<a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> までご連絡ください。</p>
+
+        <p class="small muted">制定日：2026 年 12 月 20 日</p>
       </section>
     </Layout>,
   ),

@@ -110,6 +110,7 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
             <div class="inner">
               <span>sealmap</span>
               <a href="/about">このサイトについて</a>
+              <a href="/privacy">プライバシーポリシー</a>
             </div>
           </footer>
           {scripts.map((src) => (

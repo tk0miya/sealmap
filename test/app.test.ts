@@ -10,7 +10,7 @@ beforeEach(seed)
 
 describe('公開ページ', () => {
   it('主要なページが表示できる', async () => {
-    for (const path of ['/', '/map', '/facilities', '/facilities/kita-misaki', '/seals', '/seals/3', '/species', '/species/spotted-seal', '/search', '/about']) {
+    for (const path of ['/', '/map', '/facilities', '/facilities/kita-misaki', '/seals', '/seals/3', '/species', '/species/spotted-seal', '/search', '/about', '/privacy']) {
       const res = await get(path)
       expect(res.status, path).toBe(200)
     }
@@ -113,6 +113,17 @@ describe('公開ページ', () => {
     const ryuhyo = list.find((f) => f.slug === 'ryuhyo')!
     expect(ryuhyo.count).toBe(3)
     expect(ryuhyo.species.map((s) => s.slug)).toEqual(['spotted-seal'])
+  })
+})
+
+describe('プライバシーポリシー', () => {
+  it('Google の審査で求められる、Google のデータの扱いと問い合わせ先を載せ、フッターからリンクする', async () => {
+    const html = await (await get('/privacy')).text()
+    expect(html).toContain('photospicker.mediaitems.readonly')
+    expect(html).toContain('https://developers.google.com/terms/api-services-user-data-policy')
+    expect(html).toContain('限定使用の要件')
+    expect(html).toContain('mailto:i.tkomiya@gmail.com')
+    expect(await (await get('/')).text()).toContain('href="/privacy"')
   })
 })
 
