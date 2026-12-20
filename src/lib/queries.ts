@@ -394,6 +394,38 @@ export async function visitCountsOf(db: D1Database, userId: number): Promise<Map
   return new Map(results.map((r) => [r.facility_id, r.n]))
 }
 
+/**
+ * 公開している訪問済みの施設。訪問日は出さず、施設ごとの回数だけを返す。
+ * 鍵が見つからない（公開をやめた・退会した）か、利用停止中なら null
+ */
+export async function publicVisitedFacilities(
+  db: D1Database,
+  token: string,
+): Promise<{
+  name: string
+  facilities: { slug: string; name: string; prefecture: string; address: string; official_url: string; visits: number }[]
+} | null> {
+  const user = await db
+    .prepare('SELECT id, display_name FROM users WHERE visits_share_token = ? AND banned_at IS NULL')
+    .bind(token)
+    .first<{ id: number; display_name: string | null }>()
+  if (!user) return null
+  const { results } = await db
+    .prepare(
+      `SELECT f.slug, f.name, f.prefecture_code, f.address, f.official_url, COUNT(*) AS visits
+         FROM visits v JOIN facilities f ON f.id = v.facility_id
+        WHERE v.user_id = ?
+        GROUP BY f.id
+        ORDER BY f.prefecture_code, f.name_kana`,
+    )
+    .bind(user.id)
+    .all<{ slug: string; name: string; prefecture_code: number; address: string; official_url: string; visits: number }>()
+  return {
+    name: user.display_name ?? '',
+    facilities: results.map(({ prefecture_code, ...r }) => ({ ...r, prefecture: prefectureName(prefecture_code) })),
+  }
+}
+
 /** 施設の slug ごとの訪問回数（ブラウザ側の地図に渡す） */
 export async function visitCountsBySlugOf(db: D1Database, userId: number): Promise<Record<string, number>> {
   const { results } = await db

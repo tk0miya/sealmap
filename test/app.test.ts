@@ -279,6 +279,63 @@ describe('訪問記録と訪問レポート', () => {
   })
 })
 
+describe('訪問済みの施設の公開', () => {
+  const shareUrl = async (cookie: string) => {
+    const html = await (await get('/me', cookie)).text()
+    return html.match(/https:\/\/sealmap\.test(\/api\/visited\/[A-Za-z0-9_-]+\.json)/)?.[1] ?? null
+  }
+
+  it('公開すると、訪問した施設と回数を JSON で誰でも見られる。訪問日とメモは出さない', async () => {
+    const { cookie } = await login({ displayName: 'あざらし好き' })
+    await post('/me/visits', { facility_id: '2', visited_on: '2026-03-01', memo: 'ひみつのメモ' }, cookie)
+    await post('/me/visits', { facility_id: '2', visited_on: '2026-09-01' }, cookie)
+    await post('/me/visits', { facility_id: '3', visited_on: '2026-10-01' }, cookie)
+    expect(await shareUrl(cookie)).toBeNull()
+    await post('/me/visits-sharing', { share: 'on' }, cookie)
+    const url = (await shareUrl(cookie))!
+    expect(url).not.toBeNull()
+    // AI に渡すプロンプトの例に、公開した URL と施設の一覧の URL が入る
+    const me = await (await get('/me', cookie)).text()
+    const prompt = me.slice(me.indexOf('data-prompt'), me.indexOf('</pre>'))
+    expect(prompt).toContain(`https://sealmap.test${url}`)
+    expect(prompt).toContain('https://sealmap.test/api/facilities.json')
+    const res = await get(url)
+    expect(res.status).toBe(200)
+    const body = await res.text()
+    expect(body).not.toContain('2026-03-01')
+    expect(body).not.toContain('ひみつのメモ')
+    expect(JSON.parse(body)).toEqual({
+      name: 'あざらし好き',
+      facilities: [
+        { slug: 'ryuhyo', name: '流氷の丘水族館', prefecture: '北海道', address: '', url: 'https://sealmap.test/facilities/ryuhyo', official_url: '', visits: 2 },
+        { slug: 'minato', name: 'みなとシーパーク', prefecture: '神奈川県', address: '', url: 'https://sealmap.test/facilities/minato', official_url: '', visits: 1 },
+      ],
+    })
+    // もう一度公開しても URL は変わらない
+    await post('/me/visits-sharing', { share: 'on' }, cookie)
+    expect(await shareUrl(cookie)).toBe(url)
+  })
+
+  it('公開をやめると、その URL は使えなくなる', async () => {
+    const { cookie } = await login()
+    await post('/me/visits-sharing', { share: 'on' }, cookie)
+    const url = (await shareUrl(cookie))!
+    expect((await get(url)).status).toBe(200)
+    await post('/me/visits-sharing', {}, cookie)
+    expect(await shareUrl(cookie)).toBeNull()
+    expect((await get(url)).status).toBe(404)
+  })
+
+  it('利用停止中のユーザーの訪問は公開しない', async () => {
+    const { id, cookie } = await login()
+    await post('/me/visits-sharing', { share: 'on' }, cookie)
+    const url = (await shareUrl(cookie))!
+    expect((await get(url)).status).toBe(200)
+    await env.DB.prepare(`UPDATE users SET banned_at = datetime('now') WHERE id = ?`).bind(id).run()
+    expect((await get(url)).status).toBe(404)
+  })
+})
+
 describe('写真の投稿', () => {
   async function upload(cookie: string, fields: Record<string, string>) {
     const form = new FormData()

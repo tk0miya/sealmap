@@ -653,9 +653,13 @@ publicRoutes.get('/about', (c) =>
 
 // ---- JSON / ファイル ----
 
+// 受け取った側に持たせるキャッシュの時間。アプリからは消せないので、変更が届くまでの遅れとして扱う
+const MASTER_DATA_CACHE = 'public, max-age=86400'
+const USER_DATA_CACHE = 'public, max-age=600'
+
 publicRoutes.get('/api/facilities.json', async (c) => {
   const cards = await q.facilityCards(c.env.DB)
-  c.header('cache-control', 'public, max-age=300')
+  c.header('cache-control', MASTER_DATA_CACHE)
   return c.json(
     cards
       .filter((f) => f.lat !== null && f.lng !== null)
@@ -664,19 +668,41 @@ publicRoutes.get('/api/facilities.json', async (c) => {
         name: f.name,
         prefecture: f.prefecture,
         region: f.region,
+        address: f.address,
+        url: new URL(`/facilities/${f.slug}`, c.req.url).toString(),
+        official_url: f.official_url,
         lat: f.lat,
         lng: f.lng,
         count: f.count,
         baby: f.baby,
-        species: f.species.map((sp) => ({ ...sp, icon: speciesIconUrl(sp.slug) })),
+        species: f.species.map((sp) => ({ ...sp, icon: new URL(speciesIconUrl(sp.slug), c.req.url).toString() })),
         closed: f.status === 'closed',
       })),
   )
 })
 
 publicRoutes.get('/api/search-index.json', async (c) => {
-  c.header('cache-control', 'public, max-age=300')
+  c.header('cache-control', MASTER_DATA_CACHE)
   return c.json(await q.searchIndex(c.env.DB))
+})
+
+/** 本人が公開している訪問済みの施設。URL の鍵を知っている人だけが開ける */
+publicRoutes.get('/api/visited/:file{[A-Za-z0-9_-]+\\.json}', async (c) => {
+  const data = await q.publicVisitedFacilities(c.env.DB, c.req.param('file').slice(0, -'.json'.length))
+  if (!data) return c.json({ error: 'not found' }, 404)
+  c.header('cache-control', USER_DATA_CACHE)
+  return c.json({
+    name: data.name,
+    facilities: data.facilities.map((f) => ({
+      slug: f.slug,
+      name: f.name,
+      prefecture: f.prefecture,
+      address: f.address,
+      url: new URL(`/facilities/${f.slug}`, c.req.url).toString(),
+      official_url: f.official_url,
+      visits: f.visits,
+    })),
+  })
 })
 
 publicRoutes.get('/photos/:id/:size{full|thumb}', async (c) => {
