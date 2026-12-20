@@ -114,10 +114,10 @@ input[type='text'], input[type='search'], input[type='date'], input[type='url'],
 textarea { padding: 10px 12px; resize: vertical; }
 label.check { display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 15px; }
 label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
-/* マイページの AI 用のプロンプト */
+/* マイページの、AI に訪問した施設を教えるプロンプト */
 .share { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
-.share-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
-.share p { margin: 0; }
+.share > a { width: fit-content; }
+.share p { margin: 8px 0; }
 .share .prompt { margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--border-2); border-radius: 10px; background: #fff; font: inherit; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .share summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -313,7 +313,7 @@ describe('公開プロフィール', () => {
     })
   })
 
-  it('マイページの AI 用のプロンプトに、訪問履歴の JSON と施設の一覧の URL が入る', async () => {
+  it('マイページの、AI に訪問した施設を教えるプロンプトに、訪問履歴の JSON と施設の一覧の URL が入る', async () => {
     const { publicId, cookie } = await login()
     const me = await (await get('/me', cookie)).text()
     const prompt = me.slice(me.indexOf('data-prompt'), me.indexOf('</pre>'))
