@@ -394,11 +394,11 @@ export async function visitCountsOf(db: D1Database, userId: number): Promise<Map
   return new Map(results.map((r) => [r.facility_id, r.n]))
 }
 
-/** 公開プロフィールを出せるユーザー。表示名を決めていない・利用停止中なら null */
-export async function publicUser(db: D1Database, id: number): Promise<{ id: number; display_name: string } | null> {
+/** 公開プロフィールを出せるユーザーを公開用の ID で引く。表示名を決めていない・利用停止中なら null */
+export async function publicUser(db: D1Database, publicId: string): Promise<{ id: number; public_id: string; display_name: string } | null> {
   return db
-    .prepare('SELECT id, display_name FROM users WHERE id = ? AND display_name IS NOT NULL AND banned_at IS NULL')
-    .bind(id)
+    .prepare('SELECT id, public_id, display_name FROM users WHERE public_id = ? AND display_name IS NOT NULL AND banned_at IS NULL')
+    .bind(publicId)
     .first()
 }
 
@@ -462,7 +462,7 @@ export type VisitReport = {
   id: number
   public_comment: string
   visited_on: string
-  user_id: number
+  user_public_id: string
   display_name: string
   nth: number
 }
@@ -472,7 +472,7 @@ export async function visitReportsAt(db: D1Database, facilityId: number, limit =
   const { results } = await db
     .prepare(
       `SELECT * FROM (
-         SELECT v.id, v.user_id, v.public_comment, v.comment_status, v.visited_on, u.display_name,
+         SELECT v.id, u.public_id AS user_public_id, v.public_comment, v.comment_status, v.visited_on, u.display_name,
                 ROW_NUMBER() OVER (PARTITION BY v.user_id ORDER BY v.visited_on, v.id) AS nth
            FROM visits v JOIN users u ON u.id = v.user_id
           WHERE v.facility_id = ? AND u.banned_at IS NULL
@@ -492,13 +492,14 @@ export type PhotoView = {
   created_at: string
   display_name: string
   user_id: number
+  user_public_id: string
   facility_name: string
   facility_slug: string
   visited_on: string
 }
 
 const PHOTO_SQL = `
-  SELECT p.*, u.display_name, f.name AS facility_name, f.slug AS facility_slug, v.visited_on
+  SELECT p.*, u.public_id AS user_public_id, u.display_name, f.name AS facility_name, f.slug AS facility_slug, v.visited_on
     FROM photos p
     JOIN users u ON u.id = p.user_id
     JOIN visits v ON v.id = p.visit_id
@@ -570,6 +571,7 @@ export async function photosOfUser(db: D1Database, userId: number): Promise<Phot
 export type SealCommentView = {
   id: number
   user_id: number
+  user_public_id: string
   body: string
   status: string
   created_at: string
@@ -580,7 +582,7 @@ export type SealCommentView = {
 export async function sealCommentsOf(db: D1Database, sealId: number): Promise<SealCommentView[]> {
   const { results } = await db
     .prepare(
-      `SELECT c.id, c.user_id, c.body, c.status, c.created_at, u.display_name, v.visited_on
+      `SELECT c.id, c.user_id, u.public_id AS user_public_id, c.body, c.status, c.created_at, u.display_name, v.visited_on
          FROM seal_comments c
          JOIN users u ON u.id = c.user_id
          LEFT JOIN visits v ON v.id = c.visit_id

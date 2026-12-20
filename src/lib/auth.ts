@@ -30,15 +30,16 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = getCookie(c, SESSION_COOKIE)
   if (token) {
     const row = await c.env.DB.prepare(
-      `SELECT u.id, u.display_name, u.role
+      `SELECT u.id, u.public_id, u.display_name, u.role
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND u.banned_at IS NULL`,
     )
       .bind(await sha256(token))
-      .first<{ id: number; display_name: string | null; role: 'user' | 'admin' }>()
+      .first<{ id: number; public_id: string; display_name: string | null; role: 'user' | 'admin' }>()
     if (row) {
       c.set('user', {
         id: row.id,
+        publicId: row.public_id,
         displayName: row.display_name,
         role: row.role,
       })

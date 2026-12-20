@@ -77,7 +77,7 @@ meRoutes.get('/me', async (c) => {
     q.proposalsOf(db, user.id),
   ])
   const sharePrompt = aiPrompt(
-    new URL(`/users/${user.id}/visits.json`, c.req.url).toString(),
+    new URL(`/users/${user.publicId}/visits.json`, c.req.url).toString(),
     new URL('/api/facilities.json', c.req.url).toString(),
   )
   const totalVisits = [...counts.values()].reduce((a, b) => a + b, 0)
@@ -162,7 +162,7 @@ meRoutes.get('/me', async (c) => {
           <div class="map" data-map="visits" data-visits={visitMap}></div>
           <div class="share" data-share>
             <div class="share-row">
-              <a href={`/users/${user.id}`}>公開プロフィールを見る →</a>
+              <a href={`/users/${user.publicId}`}>公開プロフィールを見る →</a>
               <button class="btn secondary small" type="button" data-copy hidden>AI 用のプロンプトをコピー</button>
             </div>
             <details>
