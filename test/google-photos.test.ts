@@ -1,11 +1,24 @@
+import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTimeToJstDate, durationToMs, PICKER_SCOPE } from '../src/lib/google-photos'
 import { get, login, ORIGIN, post } from './helpers'
 
 const PICK = 'pick0123456789ab'
 
+/** 同意画面で許可した Google アカウント。connect が login_hint で伝えたアカウントを、利用者がそのまま使ったものとする */
+let grantedSub = ''
+
+function idToken(sub: string): string {
+  const enc = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return `${enc({ alg: 'none' })}.${enc({ iss: 'https://accounts.google.com', aud: 'test-client-id', sub, exp: 9999999999 })}.sig`
+}
+
+async function googleSubOf(userId: number): Promise<string> {
+  return (await env.DB.prepare('SELECT google_sub FROM users WHERE id = ?').bind(userId).first<string>('google_sub'))!
+}
+
 /** Google の API への問い合わせを差し替える。呼ばれた URL を記録する */
-function stubGoogle(opts: { scope?: string; mediaItemsSet?: boolean } = {}) {
+function stubGoogle(opts: { scope?: string; mediaItemsSet?: boolean; sub?: string } = {}) {
   const calls: { url: string; method: string; auth: string | null }[] = []
   const realFetch = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -14,7 +27,7 @@ function stubGoogle(opts: { scope?: string; mediaItemsSet?: boolean } = {}) {
     if (url.hostname === 'sealmap.test') return realFetch(input, init)
     calls.push({ url: req.url, method: req.method, auth: req.headers.get('authorization') })
     if (url.href === 'https://oauth2.googleapis.com/token') {
-      return Response.json({ access_token: 'access-1', expires_in: 3599, scope: opts.scope ?? PICKER_SCOPE })
+      return Response.json({ access_token: 'access-1', expires_in: 3599, scope: opts.scope ?? `openid ${PICKER_SCOPE}`, id_token: idToken(opts.sub ?? grantedSub) })
     }
     if (url.pathname === '/v1/sessions' && req.method === 'POST') {
       return Response.json({ id: 'session-1', pickerUri: 'https://photos.google.com/picker/abc' })
@@ -47,6 +60,7 @@ function cookiesOf(res: Response): string {
 async function connectAndConsent(cookie: string): Promise<string> {
   const start = await get(`/me/google-photos/connect?pick=${PICK}`, cookie)
   const auth = new URL(start.headers.get('location')!)
+  grantedSub = auth.searchParams.get('login_hint')!
   const back = await get(
     `/me/google-photos/callback?code=c1&state=${auth.searchParams.get('state')}`,
     `${cookie}; ${cookiesOf(start)}`,
@@ -65,13 +79,15 @@ describe('Google フォトから写真を選ぶ', () => {
     expect(page).toContain('data-google-photos-open')
   })
 
-  it('初めは Google の同意画面へ送り、写真を選ぶ許可だけを求める', async () => {
-    const { cookie } = await login()
+  it('初めは Google の同意画面へ送り、ログイン中のアカウントで写真を選ぶ許可を求める', async () => {
+    const { id, cookie } = await login()
     const res = await get(`/me/google-photos/connect?pick=${PICK}`, cookie)
     expect(res.status).toBe(302)
     const url = new URL(res.headers.get('location')!)
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')
-    expect(url.searchParams.get('scope')).toBe(PICKER_SCOPE)
+    expect(url.searchParams.get('scope')).toBe(`openid ${PICKER_SCOPE}`)
+    // アカウントの選択を省くため、ログイン中のアカウントを伝える
+    expect(url.searchParams.get('login_hint')).toBe(await googleSubOf(id))
     expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/me/google-photos/callback`)
   })
 
@@ -140,6 +156,17 @@ describe('Google フォトから写真を選ぶ', () => {
     const state = new URL(start.headers.get('location')!).searchParams.get('state')
     const back = await get(`/me/google-photos/callback?code=c1&state=${state}`, `${cookie}; ${cookiesOf(start)}`)
     expect(back.status).toBe(400)
+    expect(back.headers.getSetCookie().some((c) => c.startsWith('gp_token=') && !c.startsWith('gp_token=;'))).toBe(false)
+  })
+
+  it('ログイン中のアカウントとは別のアカウントで許可されたら、選択画面を開かない', async () => {
+    stubGoogle({ sub: 'someone-else' })
+    const { cookie } = await login()
+    const start = await get(`/me/google-photos/connect?pick=${PICK}`, cookie)
+    const state = new URL(start.headers.get('location')!).searchParams.get('state')
+    const back = await get(`/me/google-photos/callback?code=c1&state=${state}`, `${cookie}; ${cookiesOf(start)}`)
+    expect(back.status).toBe(400)
+    expect(await back.text()).toContain('sealmap にログインしている Google アカウントで許可してください')
     expect(back.headers.getSetCookie().some((c) => c.startsWith('gp_token=') && !c.startsWith('gp_token=;'))).toBe(false)
   })
 

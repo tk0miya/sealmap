@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { AppEnv } from '../env'
-import { randomToken } from './auth'
+import { decodeJwtPayload, randomToken } from './auth'
 import { todayJst } from './dates'
 
 /**
@@ -86,8 +86,11 @@ export async function connect(c: Context<AppEnv>, maxItems: number): Promise<Res
   url.searchParams.set('client_id', c.env.GOOGLE_CLIENT_ID)
   url.searchParams.set('redirect_uri', redirectUri(c))
   url.searchParams.set('response_type', 'code')
-  url.searchParams.set('scope', PICKER_SCOPE)
+  // openid は、許可したアカウントがログイン中のアカウントかを callback で確かめるため
+  url.searchParams.set('scope', `openid ${PICKER_SCOPE}`)
   url.searchParams.set('state', state)
+  // ログイン中のアカウントを伝え、複数のアカウントでログインしているブラウザでもアカウントの選択を省く
+  url.searchParams.set('login_hint', await googleSubOf(c))
   return c.redirect(url.toString())
 }
 
@@ -110,14 +113,23 @@ export async function callback(c: Context<AppEnv>, maxItems: number): Promise<Re
     }),
   })
   if (!res.ok) return message(c, 'Google フォトにつなげませんでした。', 400)
-  const { access_token, expires_in, scope } = await res.json<{ access_token?: string; expires_in?: number; scope?: string }>()
+  const { access_token, expires_in, scope, id_token } = await res.json<{ access_token?: string; expires_in?: number; scope?: string; id_token?: string }>()
   // 同意画面で写真へのアクセスのチェックを外されると、許可のないトークンが返る
   if (!access_token || !(scope ?? '').split(' ').includes(PICKER_SCOPE)) {
     return message(c, 'Google フォトの写真を選ぶには、写真へのアクセスを許可してください。', 400)
   }
+  // 写真を選ぶアカウントは、sealmap にログインしているアカウントに限る
+  const claims = id_token ? decodeJwtPayload(id_token) : null
+  if (!claims || claims.aud !== c.env.GOOGLE_CLIENT_ID || claims.sub !== (await googleSubOf(c))) {
+    return message(c, 'sealmap にログインしている Google アカウントで許可してください。', 400)
+  }
   // 期限の少し前に Cookie ごと捨てる。リフレッシュトークンは受け取らない
   writeOwned(c, TOKEN_COOKIE, access_token, Math.max(60, (expires_in ?? 3600) - 60))
   return (await openPicker(c, access_token, pick, maxItems)) ?? message(c, 'Google フォトを開けませんでした。', 502)
+}
+
+async function googleSubOf(c: Context<AppEnv>): Promise<string> {
+  return (await c.env.DB.prepare('SELECT google_sub FROM users WHERE id = ?').bind(c.get('user')!.id).first<string>('google_sub'))!
 }
 
 async function openPicker(c: Context<AppEnv>, token: string, pick: string, maxItems: number): Promise<Response | null> {
