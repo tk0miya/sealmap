@@ -16,10 +16,11 @@ publicRoutes.get('/', async (c) => {
   const db = c.env.DB
   const today = todayJst()
   const user = c.get('user')
-  const [species, stats, recent, birthdays, visits] = await Promise.all([
+  const [species, stats, recent, photos, birthdays, visits] = await Promise.all([
     q.listSpecies(db),
     q.speciesStats(db),
     q.recentlyUpdated(db),
+    q.recentPhotos(db),
     q.birthdaysOn(db, today),
     user ? q.visitCountsBySlugOf(db, user.id) : undefined,
   ])
@@ -43,7 +44,7 @@ publicRoutes.get('/', async (c) => {
     </section>
   )
   return c.html(
-    <Layout title="sealmap" user={user} url={canonicalUrl(c)} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js']}>
+    <Layout title="sealmap" user={user} url={canonicalUrl(c)} hero={hero} maps={mapsConfig(c.env)} scripts={['/js/search.js', '/js/map.js', '/js/lightbox.js']}>
       <section class="card" aria-labelledby="map-h">
         <div class="head-row">
           <h2 id="map-h">アザラシに会える場所</h2>
@@ -51,6 +52,13 @@ publicRoutes.get('/', async (c) => {
         </div>
         <div class="map wide" data-map="facilities" data-visits={visits && JSON.stringify(visits)}></div>
       </section>
+
+      {photos.length > 0 && (
+        <section class="stack" aria-labelledby="photos-h">
+          <h2 id="photos-h">新しく投稿された写真</h2>
+          <PhotoStrip photos={photos} withFacility />
+        </section>
+      )}
 
       <section class="card" aria-labelledby="recent-h">
         <h2 id="recent-h">最近更新されたページ</h2>
@@ -588,7 +596,8 @@ publicRoutes.get('/species/:slug', async (c) => {
   const db = c.env.DB
   const s = await q.getSpeciesBySlug(db, c.req.param('slug'))
   if (!s) return c.notFound()
-  const facilities = q.facilitiesOfSpecies(await q.facilityCards(db), s.slug)
+  const [cards, photos] = await Promise.all([q.facilityCards(db), q.photosOfSpecies(db, s.id)])
+  const facilities = q.facilitiesOfSpecies(cards, s.slug)
   return c.html(
     <Layout
       title={s.name_ja}
@@ -596,6 +605,7 @@ publicRoutes.get('/species/:slug', async (c) => {
       url={canonicalUrl(c)}
       user={c.get('user')}
       nav="species"
+      scripts={['/js/lightbox.js']}
     >
       <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: '種の図鑑', href: '/species' }, { label: s.name_ja }]} />
       <section class="card">
@@ -608,6 +618,12 @@ publicRoutes.get('/species/:slug', async (c) => {
         </div>
         <p style="margin:0;white-space:pre-line">{s.description}</p>
       </section>
+      {photos.length > 0 && (
+        <section class="stack" aria-labelledby="photos-h">
+          <h2 id="photos-h">{s.name_ja}の写真</h2>
+          <PhotoStrip photos={photos} withFacility />
+        </section>
+      )}
       <section class="stack">
         <div class="head-row">
           <h2>{s.name_ja}に会える施設</h2>
