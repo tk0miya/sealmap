@@ -230,7 +230,7 @@ meRoutes.get('/me', async (c) => {
                   {p.facility_name} ・ {p.status === 'published' ? '公開中' : `非表示${p.hidden_reason ? `（${p.hidden_reason}）` : ''}`}
                 </figcaption>
                 <div class="tags">
-                  <a class="btn plain small" href={`/me/photos/${p.id}/edit`}>写っている子を編集</a>
+                  <a class="btn plain small" href={`/me/photos/${p.id}/edit`}>写っているアザラシを編集</a>
                   <form method="post" action={`/me/photos/${p.id}/delete`} class="inline">
                     <button class="btn plain small" type="submit">削除</button>
                   </form>
@@ -623,7 +623,7 @@ meRoutes.get('/me/photos/new', async (c) => {
             <span class="small muted" data-google-photos-status aria-live="polite"></span>
           </div>
           <div class="grid" style="--min:200px" data-previews></div>
-          <span class="small muted">どの子か分からなくても、種が分かれば「どの子か分からない」を選んでください。種のページに載ります。何も選ばずに投稿することもできます。</span>
+          <span class="small muted">写っている種を選んでください。どの子か分かれば、その子も選んでください。種だけでも種のページに載ります。何も選ばずに投稿することもできます。</span>
         </section>
         <section class="card">
           <h2>2. どの訪問の写真？</h2>
@@ -767,9 +767,9 @@ meRoutes.get('/me/photos/:id/edit', async (c) => {
   const taggedIds = new Set(tagged.map((t) => t.id))
   const taggedSpeciesIds = new Set(taggedSpecies)
   return c.html(
-    <Layout title="写っている子を編集" user={user} nav="me">
-      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写っている子を編集' }]} />
-      <h1>写っている子を編集</h1>
+    <Layout title="写っているアザラシを編集" user={user} nav="me">
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写っているアザラシを編集' }]} />
+      <h1>写っているアザラシを編集</h1>
       <form method="post" action={`/me/photos/${photo.id}/seals`} class="card form">
         <img src={photoUrl(photo.id, 'thumb')} alt={`${photo.facility_name}で撮影された写真`} width={400} height={400} style="max-width:240px;height:auto;border-radius:8px" />
         <p class="small muted" style="margin:0">{photo.visited_on} {photo.facility_name}</p>
@@ -778,13 +778,13 @@ meRoutes.get('/me/photos/:id/edit', async (c) => {
         ) : (
           groups.map((g) => (
             <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px">
-              <legend class="with-icon" style="font-weight:700"><SpeciesIcon slug={g.slug} size={24} />{g.name_ja}</legend>
-              <label class="check">
-                <input type="checkbox" name="species_id" value={String(g.id)} checked={taggedSpeciesIds.has(g.id)} />
-                どの子か分からない
+              <legend class="visually-hidden">{g.name_ja}</legend>
+              <label class="check" style="font-weight:700">
+                <input type="checkbox" name="species_id" value={String(g.id)} checked={taggedSpeciesIds.has(g.id) || g.seals.some((s) => taggedIds.has(s.id))} />
+                <SpeciesIcon slug={g.slug} size={24} />{g.name_ja}
               </label>
               {g.seals.map((s) => (
-                <label class="check">
+                <label class="check" style="margin-left:28px">
                   <input type="checkbox" name="seal_id" value={String(s.id)} checked={taggedIds.has(s.id)} />
                   {s.name}
                 </label>
@@ -792,7 +792,7 @@ meRoutes.get('/me/photos/:id/edit', async (c) => {
             </fieldset>
           ))
         )}
-        <span class="small muted">どの子か分からなくても、種が分かれば「どの子か分からない」を選んでください。種のページに載ります。</span>
+        <span class="small muted">写っている種を選んでください。どの子か分かれば、その子も選んでください。種だけでも種のページに載ります。</span>
         <div class="tags" style="align-items:center;gap:12px">
           <button class="btn" type="submit">保存</button>
           <a href="/me">キャンセル</a>

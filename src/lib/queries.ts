@@ -585,7 +585,7 @@ export async function sealsInPhoto(db: D1Database, photoId: string): Promise<Tag
   return results
 }
 
-/** 写真に直接付けた種（どの子か分からない写真の種） */
+/** 写真に直接付けた種（どの子かまでは分からない写真の種） */
 export async function speciesIdsInPhoto(db: D1Database, photoId: string): Promise<number[]> {
   const { results } = await db.prepare('SELECT species_id FROM photo_species WHERE photo_id = ?').bind(photoId).all<{ species_id: number }>()
   return results.map((r) => r.species_id)
