@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../env'
-import { currentUser, logout, requireUser, safeNext } from '../lib/auth'
+import { currentUser, logout, randomToken, requireUser, safeNext } from '../lib/auth'
 import { formatPartialDate, todayJst } from '../lib/dates'
 import { stripJpegMetadata } from '../lib/exif'
 import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from '../lib/form'
@@ -65,7 +65,7 @@ meRoutes.get('/me', async (c) => {
   const db = c.env.DB
   const user = currentUser(c)
   const today = todayJst()
-  const [seals, facilities, visits, counts, met, species, cards, photos, proposals] = await Promise.all([
+  const [seals, facilities, visits, counts, met, species, cards, photos, proposals, shareToken] = await Promise.all([
     q.favoriteSealsOf(db, user.id),
     q.favoriteFacilitiesOf(db, user.id),
     q.visitsOf(db, user.id, 5),
@@ -75,7 +75,10 @@ meRoutes.get('/me', async (c) => {
     q.facilityCards(db),
     q.photosOfUser(db, user.id),
     q.proposalsOf(db, user.id),
+    db.prepare('SELECT visits_share_token FROM users WHERE id = ?').bind(user.id).first<string | null>('visits_share_token'),
   ])
+  const shareUrl = shareToken ? new URL(`/api/visited/${shareToken}.json`, c.req.url).toString() : null
+  const sharePrompt = shareUrl ? aiPrompt(shareUrl, new URL('/api/facilities.json', c.req.url).toString()) : null
   const totalVisits = [...counts.values()].reduce((a, b) => a + b, 0)
   const visitedCount = counts.size
   const located = cards.filter((f) => f.lat !== null && f.lng !== null)
@@ -86,7 +89,7 @@ meRoutes.get('/me', async (c) => {
     .sort((a, b) => (a.next < b.next ? -1 : 1))
 
   return c.html(
-    <Layout title="マイページ" user={user} nav="me" maps={mapsConfig(c.env)} scripts={['/js/map.js']}>
+    <Layout title="マイページ" user={user} nav="me" maps={mapsConfig(c.env)} scripts={['/js/map.js', '/js/share.js']}>
       <section class="card">
         <div class="head-row">
           <h1>{user.displayName} さんのページ</h1>
@@ -156,6 +159,28 @@ meRoutes.get('/me', async (c) => {
             <span class="muted"><strong style="font-size:22px;color:var(--warm-ink)">{visitedCount}</strong> / {cards.filter((f) => f.status !== 'closed').length} 施設 ・ のべ {totalVisits} 回</span>
           </div>
           <div class="map" data-map="visits" data-visits={visitMap}></div>
+          <form method="post" action="/me/visits-sharing" class="share" data-share>
+            <div class="share-row">
+              <label class="switch">
+                <input type="checkbox" role="switch" name="share" value="on" checked={!!sharePrompt} aria-describedby="share-hint" />
+                <span>訪問済みの施設を公開</span>
+              </label>
+              <noscript><button class="btn plain small" type="submit">保存</button></noscript>
+              {sharePrompt && (
+                <button class="btn secondary small" type="button" data-copy hidden>AI 用のプロンプトをコピー</button>
+              )}
+            </div>
+            <p id="share-hint" class="small muted">
+              施設と訪問回数を JSON で公開し、AI（Muse など）に読ませられます。URL を知っている人なら誰でも見られます。訪問日とメモは公開しません。
+            </p>
+            {sharePrompt && (
+              <details>
+                <summary class="small">プロンプトの内容</summary>
+                <pre class="prompt" data-prompt>{sharePrompt}</pre>
+                <p class="small muted">AI に一度渡しておけば、あとは訪問先の相談などに使えます。記録の追加や公開の取りやめは、AI 側に届くまで最大10分かかります。公開をやめると中の URL は使えなくなり、もう一度公開すると別の URL になります。</p>
+              </details>
+            )}
+          </form>
         </section>
 
         <section class="card side" aria-labelledby="log-h">
@@ -269,6 +294,18 @@ function VisitList({ visits }: { visits: q.Visit[] }) {
   )
 }
 
+/** 訪問済みの施設を AI に読ませるときのプロンプトの例 */
+function aiPrompt(visitedUrl: string, facilitiesUrl: string): string {
+  return [
+    'sealmap（国内でアザラシを公開している水族館・動物園のデータベース）に、私の訪問記録があります。',
+    '',
+    `- 私が訪問した施設と、施設ごとの訪問回数（住所・sealmap のページ・公式サイトのリンクつき）：${visitedUrl}`,
+    `- 全国の施設の一覧（住所・リンク・飼育している種・登録されている頭数・赤ちゃんの有無・閉館しているか）：${facilitiesUrl}`,
+    '',
+    'このあとの質問や依頼で、必要に応じて参照してください。',
+  ].join('\n')
+}
+
 // ---- プロフィール・退会 ----
 
 meRoutes.get('/me/profile', (c) => {
@@ -309,6 +346,20 @@ meRoutes.post('/me/profile', async (c) => {
     throw e
   }
   return c.redirect(safeNext(typeof form.next === 'string' ? form.next : undefined))
+})
+
+meRoutes.post('/me/visits-sharing', async (c) => {
+  const form = await c.req.parseBody()
+  const user = currentUser(c)
+  const db = c.env.DB
+  // スイッチを切ると share が送られない
+  if (form.share === 'on') {
+    // すでに公開していれば URL は変えない
+    await db.prepare('UPDATE users SET visits_share_token = ? WHERE id = ? AND visits_share_token IS NULL').bind(randomToken(16), user.id).run()
+  } else {
+    await db.prepare('UPDATE users SET visits_share_token = NULL WHERE id = ?').bind(user.id).run()
+  }
+  return c.redirect('/me')
 })
 
 meRoutes.post('/me/delete', async (c) => {
