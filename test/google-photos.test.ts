@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTimeToJstDate, durationToMs, PICKER_SCOPE, pickerEnabled } from '../src/lib/google-photos'
+import { createTimeToJstDate, durationToMs, PICKER_SCOPE } from '../src/lib/google-photos'
 import { get, login, ORIGIN, post } from './helpers'
 
 const PICK = 'pick0123456789ab'
@@ -148,15 +148,6 @@ describe('Google フォトから写真を選ぶ', () => {
     const start = await get(`/me/google-photos/connect?pick=${PICK}`, cookie)
     const back = await get('/me/google-photos/callback?code=c1&state=wrong', `${cookie}; ${cookiesOf(start)}`)
     expect(back.status).toBe(400)
-  })
-})
-
-describe('pickerEnabled', () => {
-  it('GOOGLE_PHOTOS_PICKER が 1 のときだけ使える', () => {
-    expect(pickerEnabled({ GOOGLE_PHOTOS_PICKER: '1' })).toBe(true)
-    expect(pickerEnabled({})).toBe(false)
-    expect(pickerEnabled({ GOOGLE_PHOTOS_PICKER: '0' })).toBe(false)
-    expect(pickerEnabled({ GOOGLE_PHOTOS_PICKER: 'true' })).toBe(false)
   })
 })
 

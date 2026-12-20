@@ -545,13 +545,11 @@ meRoutes.get('/me/photos/new', async (c) => {
             <input type="file" accept="image/*" multiple data-files />
             <span class="hint">送信前に、ブラウザで縮小と位置情報などの撮影データの削除を行います。</span>
           </label>
-          {googlePhotos.pickerEnabled(c.env) && (
-            // スクリプトが動くときだけ出す
-            <div class="stack" style="gap:6px" data-google-photos hidden>
-              <div><button class="btn secondary" type="button" data-google-photos-open>Google フォトから選ぶ</button></div>
-              <span class="small muted" data-google-photos-status aria-live="polite"></span>
-            </div>
-          )}
+          {/* スクリプトが動くときだけ出す */}
+          <div class="stack" style="gap:6px" data-google-photos hidden>
+            <div><button class="btn secondary" type="button" data-google-photos-open>Google フォトから選ぶ</button></div>
+            <span class="small muted" data-google-photos-status aria-live="polite"></span>
+          </div>
           <div class="grid" style="--min:200px" data-previews></div>
           <span class="small muted">写っている子が分からなくても投稿できます。その場合は施設のページに掲載されます。</span>
         </section>
@@ -596,10 +594,6 @@ meRoutes.get('/me/photos/new', async (c) => {
 })
 
 // Google フォトから選んだ写真の受け取り（lib/google-photos.ts）
-meRoutes.use('/me/google-photos/*', async (c, next) => {
-  if (!googlePhotos.pickerEnabled(c.env)) return c.notFound()
-  await next()
-})
 meRoutes.get('/me/google-photos/connect', (c) => googlePhotos.connect(c, MAX_PHOTOS))
 meRoutes.get('/me/google-photos/callback', (c) => googlePhotos.callback(c, MAX_PHOTOS))
 meRoutes.get('/me/google-photos/status', (c) => googlePhotos.status(c))

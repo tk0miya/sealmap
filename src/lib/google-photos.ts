@@ -19,10 +19,6 @@ const STATE_COOKIE = 'gp_state'
 /** 表示用の写真（upload.js の FULL_EDGE）と同じ大きさで受け取る */
 const FETCH_EDGE = 1600
 
-export function pickerEnabled(env: { GOOGLE_PHOTOS_PICKER?: string }): boolean {
-  return env.GOOGLE_PHOTOS_PICKER === '1'
-}
-
 function cookieOpts(c: Context, maxAge: number) {
   return { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax' as const, path: BASE_PATH, maxAge }
 }
