@@ -14,6 +14,8 @@ export type Bindings = {
 
 export type CurrentUser = {
   id: number
+  /** 公開する URL に使う、推測できない ID */
+  publicId: string
   displayName: string | null
   role: 'user' | 'admin'
 }

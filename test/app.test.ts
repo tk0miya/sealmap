@@ -281,31 +281,31 @@ describe('訪問記録と訪問レポート', () => {
 
 describe('公開プロフィール', () => {
   it('訪問履歴を訪問日まで公開する。メモは出さない', async () => {
-    const { id, cookie } = await login({ displayName: 'あざらし好き' })
+    const { publicId, cookie } = await login({ displayName: 'あざらし好き' })
     await post('/me/visits', { facility_id: '2', visited_on: '2026-03-01', memo: 'ひみつのメモ' }, cookie)
     await post('/me/visits', { facility_id: '2', visited_on: '2026-09-01' }, cookie)
     await post('/me/visits', { facility_id: '3', visited_on: '2026-10-01', public_comment: '楽しかった' }, cookie)
-    const html = await (await get(`/users/${id}`)).text()
+    const html = await (await get(`/users/${publicId}`)).text()
     expect(html).toContain('あざらし好き さんの訪問記録')
     expect(html).toContain('2026-03-01・1回目')
     expect(html).toContain('2026-09-01・2回目')
     expect(html).not.toContain('ひみつのメモ')
-    expect(html).toContain(`<link rel="canonical" href="https://sealmap.test/users/${id}"/>`)
+    expect(html).toContain(`<link rel="canonical" href="https://sealmap.test/users/${publicId}"/>`)
   })
 
   it('訪問履歴を JSON で読める。施設ごとに訪問日とリンクを含め、メモと感想は含めない', async () => {
-    const { id, cookie } = await login({ displayName: 'あざらし好き' })
+    const { publicId, cookie } = await login({ displayName: 'あざらし好き' })
     await post('/me/visits', { facility_id: '2', visited_on: '2026-09-01', memo: 'ひみつのメモ' }, cookie)
     await post('/me/visits', { facility_id: '2', visited_on: '2026-03-01' }, cookie)
     await post('/me/visits', { facility_id: '3', visited_on: '2026-10-01', public_comment: '楽しかった' }, cookie)
-    const res = await get(`/users/${id}/visits.json`)
+    const res = await get(`/users/${publicId}/visits.json`)
     expect(res.status).toBe(200)
     const body = await res.text()
     expect(body).not.toContain('ひみつのメモ')
     expect(body).not.toContain('楽しかった')
     expect(JSON.parse(body)).toEqual({
       name: 'あざらし好き',
-      url: `https://sealmap.test/users/${id}`,
+      url: `https://sealmap.test/users/${publicId}`,
       facilities: [
         { slug: 'ryuhyo', name: '流氷の丘水族館', prefecture: '北海道', address: '', url: 'https://sealmap.test/facilities/ryuhyo', official_url: '', visits: 2, visited_on: ['2026-03-01', '2026-09-01'] },
         { slug: 'minato', name: 'みなとシーパーク', prefecture: '神奈川県', address: '', url: 'https://sealmap.test/facilities/minato', official_url: '', visits: 1, visited_on: ['2026-10-01'] },
@@ -314,27 +314,35 @@ describe('公開プロフィール', () => {
   })
 
   it('マイページの AI 用のプロンプトに、訪問履歴の JSON と施設の一覧の URL が入る', async () => {
-    const { id, cookie } = await login()
+    const { publicId, cookie } = await login()
     const me = await (await get('/me', cookie)).text()
     const prompt = me.slice(me.indexOf('data-prompt'), me.indexOf('</pre>'))
-    expect(prompt).toContain(`https://sealmap.test/users/${id}/visits.json`)
+    expect(prompt).toContain(`https://sealmap.test/users/${publicId}/visits.json`)
     expect(prompt).toContain('https://sealmap.test/api/facilities.json')
   })
 
   it('訪問レポートの投稿者名から、その人のプロフィールに行ける', async () => {
-    const { id, cookie } = await login({ displayName: 'しろくま' })
+    const { publicId, cookie } = await login({ displayName: 'しろくま' })
     await post('/me/visits', { facility_id: '1', visited_on: '2026-11-01', public_comment: 'よかった' }, cookie)
-    expect(await (await get('/facilities/kita-misaki')).text()).toContain(`<a href="/users/${id}"><strong>しろくま</strong></a>`)
+    expect(await (await get('/facilities/kita-misaki')).text()).toContain(`<a href="/users/${publicId}"><strong>しろくま</strong></a>`)
   })
 
   it('利用停止中や表示名を決めていないユーザーのプロフィールは出さない', async () => {
     const banned = await login()
     await env.DB.prepare(`UPDATE users SET banned_at = datetime('now') WHERE id = ?`).bind(banned.id).run()
     const unnamed = await login({ displayName: null })
-    for (const id of [banned.id, unnamed.id, 99999]) {
+    for (const id of [banned.publicId, unnamed.publicId, crypto.randomUUID()]) {
       expect((await get(`/users/${id}`)).status).toBe(404)
       expect((await get(`/users/${id}/visits.json`)).status).toBe(404)
     }
+  })
+
+  it('公開用の ID は推測できない UUID で、番号の ID では引けない', async () => {
+    const { id, publicId } = await login()
+    expect(publicId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect((await get(`/users/${publicId}`)).status).toBe(200)
+    expect((await get(`/users/${id}`)).status).toBe(404)
+    expect((await get(`/users/${id}/visits.json`)).status).toBe(404)
   })
 })
 

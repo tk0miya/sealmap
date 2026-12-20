@@ -48,17 +48,19 @@ export async function seed() {
 let userSeq = 0
 
 /** ユーザーを作り、そのセッションの Cookie を返す */
-export async function login(opts: { admin?: boolean; displayName?: string | null } = {}): Promise<{ id: number; cookie: string }> {
+export async function login(opts: { admin?: boolean; displayName?: string | null } = {}): Promise<{ id: number; publicId: string; cookie: string }> {
   userSeq += 1
   const sub = `sub-${crypto.randomUUID()}`
   const id = (await env.DB.prepare('INSERT INTO users (google_sub, display_name, role) VALUES (?, ?, ?) RETURNING id')
     .bind(sub, opts.displayName === undefined ? `ユーザー${userSeq}` : opts.displayName, opts.admin ? 'admin' : 'user')
     .first<number>('id'))!
+  // 公開用の ID はデータベースのトリガーが発行する
+  const publicId = (await env.DB.prepare('SELECT public_id FROM users WHERE id = ?').bind(id).first<string>('public_id'))!
   const token = `token-${crypto.randomUUID()}`
   await env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', '+1 day'))`)
     .bind(await sha256(token), id)
     .run()
-  return { id, cookie: `sid=${token}` }
+  return { id, publicId, cookie: `sid=${token}` }
 }
 
 export function get(path: string, cookie?: string) {
