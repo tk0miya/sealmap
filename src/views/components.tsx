@@ -99,8 +99,9 @@ export function PhotoGrid({ photos }: { photos: PhotoView[] }) {
   )
 }
 
-/** 写真を横に並べ、スワイプやスクロールで送る帯。ページの上のほうに置き、ファーストビューで写真を見せる */
-export function PhotoStrip({ photos }: { photos: PhotoView[] }) {
+/** 写真を横に並べ、スワイプやスクロールで送る帯。ページの上のほうに置き、ファーストビューで写真を見せる。
+ * 施設をまたいで並べるときは withFacility で撮影した施設を添える */
+export function PhotoStrip({ photos, withFacility = false }: { photos: PhotoView[]; withFacility?: boolean }) {
   return (
     <div class="photo-strip" data-lightbox role="region" aria-label="投稿された写真" tabindex={0}>
       {photos.map((p) => (
@@ -109,6 +110,7 @@ export function PhotoStrip({ photos }: { photos: PhotoView[] }) {
             <img src={photoUrl(p.id, 'thumb')} alt={`${p.facility_name}で撮影された写真`} loading="lazy" width={400} height={400} />
           </a>
           <figcaption>
+            {withFacility && <><a href={`/facilities/${p.facility_slug}`}>{p.facility_name}</a><br /></>}
             撮影：<a href={`/users/${p.user_public_id}`}>{p.display_name}</a> ・ {yearMonthLabel(p.visited_on)}
           </figcaption>
         </figure>

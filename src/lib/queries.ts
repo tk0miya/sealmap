@@ -537,6 +537,28 @@ export async function photosOfSeal(db: D1Database, sealId: number, limit = 24): 
   return results
 }
 
+/** 新しく投稿された写真。施設や個体を問わない */
+export async function recentPhotos(db: D1Database, limit = 12): Promise<PhotoView[]> {
+  const { results } = await db
+    .prepare(`${PHOTO_SQL} WHERE p.status = 'published' AND u.banned_at IS NULL ORDER BY p.created_at DESC LIMIT ?`)
+    .bind(limit)
+    .all<PhotoView>()
+  return results
+}
+
+/** その種の個体が写っている写真。写っている個体を付けていない写真は、種が分からないので含めない */
+export async function photosOfSpecies(db: D1Database, speciesId: number, limit = 24): Promise<PhotoView[]> {
+  const { results } = await db
+    .prepare(
+      `${PHOTO_SQL}
+        WHERE p.id IN (SELECT ps.photo_id FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE s.species_id = ?)
+          AND p.status = 'published' AND u.banned_at IS NULL ORDER BY p.created_at DESC LIMIT ?`,
+    )
+    .bind(speciesId, limit)
+    .all<PhotoView>()
+  return results
+}
+
 export async function getPhoto(
   db: D1Database,
   id: string,

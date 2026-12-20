@@ -464,6 +464,32 @@ describe('写真の投稿', () => {
     expect((await getSeal(env.DB, 3))?.photo_id).toBeNull()
   })
 
+  it('トップページには新しい写真を、種のページにはその種の個体が写っている写真を載せる', async () => {
+    const owner = await login()
+    const tagged = (await (await upload(owner.cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-11-01', consent: 'yes' })).json<{ ids: string[] }>()).ids[0]
+    const untagged = (await (await upload(owner.cookie, { visit_id: 'new', new_facility_id: '1', new_visited_on: '2026-11-02', consent: 'yes' })).json<{ ids: string[] }>()).ids[0]
+    await env.DB.prepare('DELETE FROM photo_seals WHERE photo_id = ?').bind(untagged).run()
+
+    const top = await (await get('/')).text()
+    expect(top).toContain(`/photos/${tagged}/thumb`)
+    expect(top).toContain(`/photos/${untagged}/thumb`)
+    expect(top).toContain('src="/js/lightbox.js"')
+
+    // みぞれ（seal 3）の種のページには載るが、個体を付けていない写真は種が分からないので載せない
+    const slug = (await env.DB.prepare('SELECT sp.slug FROM seals s JOIN species sp ON sp.id = s.species_id WHERE s.id = 3').first<string>('slug'))!
+    const otherSlug = (await env.DB.prepare('SELECT slug FROM species WHERE slug <> ? LIMIT 1').bind(slug).first<string>('slug'))!
+    const page = await (await get(`/species/${slug}`)).text()
+    expect(page).toContain(`/photos/${tagged}/thumb`)
+    expect(page).not.toContain(`/photos/${untagged}/thumb`)
+    expect(await (await get(`/species/${otherSlug}`)).text()).not.toContain(`/photos/${tagged}/thumb`)
+
+    // 非表示にした写真は載せない
+    const admin = await login({ admin: true })
+    await post(`/admin/photos/${tagged}/status`, { status: 'hidden', reason: '不鮮明' }, admin.cookie)
+    expect(await (await get('/')).text()).not.toContain(`/photos/${tagged}/thumb`)
+    expect(await (await get(`/species/${slug}`)).text()).not.toContain(`/photos/${tagged}/thumb`)
+  })
+
   it('他人の訪問には写真を付けられない', async () => {
     const owner = await login()
     await post('/me/visits', { facility_id: '1', visited_on: '2026-11-01' }, owner.cookie)
