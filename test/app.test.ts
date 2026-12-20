@@ -283,10 +283,20 @@ describe('訪問記録と訪問レポート', () => {
     expect([...met.keys()].sort()).toEqual([1, 2])
   })
 
-  it('北のみさき海洋館に、みぞれが来る前に行った訪問は数えない', async () => {
+  it('アザラシ図鑑は個体が未登録でも、施設が飼育している種を数える', async () => {
     const { id, cookie } = await login()
-    await post('/me/visits', { facility_id: '1', visited_on: '2021-06-01' }, cookie)
-    expect((await metSpeciesOf(env.DB, id)).size).toBe(0)
+    // かもめ浜水族館は個体が未登録だが、ゼニガタアザラシを飼育している
+    await post('/me/visits', { facility_id: '4', visited_on: '2024-01-10' }, cookie)
+    const met = await metSpeciesOf(env.DB, id)
+    expect([...met.entries()]).toEqual([[2, 1]])
+  })
+
+  it('アザラシ図鑑は在籍していた子と飼育している種が同じでも、施設を重ねて数えない', async () => {
+    const { id, cookie } = await login()
+    await post('/me/visits', { facility_id: '2', visited_on: '2021-06-01' }, cookie)
+    await post('/me/visits', { facility_id: '2', visited_on: '2024-06-01' }, cookie)
+    // 流氷の丘水族館は、在籍していた子もいま飼育している種もゴマフアザラシ。1施設として数える
+    expect([...(await metSpeciesOf(env.DB, id)).entries()]).toEqual([[1, 1]])
   })
 })
 
