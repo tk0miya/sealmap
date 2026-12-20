@@ -546,13 +546,14 @@ export async function recentPhotos(db: D1Database, limit = 12): Promise<PhotoVie
   return results
 }
 
-/** その種の個体が写っている写真。写っている個体を付けていない写真は、種が分からないので含めない */
+/** その種の写真。写っている個体の種か、直接付けた種で決まる。どちらも付いていない写真は、種が分からないので含めない */
 export async function photosOfSpecies(db: D1Database, speciesId: number, limit = 24): Promise<PhotoView[]> {
   const { results } = await db
     .prepare(
       `${PHOTO_SQL}
-        WHERE p.id IN (SELECT ps.photo_id FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE s.species_id = ?)
-          AND p.status = 'published' AND u.banned_at IS NULL ORDER BY p.created_at DESC LIMIT ?`,
+        WHERE p.id IN (SELECT ps.photo_id FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE s.species_id = ?1
+                       UNION SELECT photo_id FROM photo_species WHERE species_id = ?1)
+          AND p.status = 'published' AND u.banned_at IS NULL ORDER BY p.created_at DESC LIMIT ?2`,
     )
     .bind(speciesId, limit)
     .all<PhotoView>()
@@ -574,19 +575,27 @@ export async function getPhoto(
 }
 
 /** 写真に写っている個体 */
-export async function sealsInPhoto(db: D1Database, photoId: string): Promise<{ id: number; name: string }[]> {
+export type TaggableSeal = { id: number; name: string; species_id: number }
+
+export async function sealsInPhoto(db: D1Database, photoId: string): Promise<TaggableSeal[]> {
   const { results } = await db
-    .prepare('SELECT s.id, s.name FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE ps.photo_id = ? ORDER BY s.name_kana')
+    .prepare('SELECT s.id, s.name, s.species_id FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE ps.photo_id = ? ORDER BY s.name_kana')
     .bind(photoId)
-    .all<{ id: number; name: string }>()
+    .all<TaggableSeal>()
   return results
 }
 
+/** 写真に直接付けた種（どの子か分からない写真の種） */
+export async function speciesIdsInPhoto(db: D1Database, photoId: string): Promise<number[]> {
+  const { results } = await db.prepare('SELECT species_id FROM photo_species WHERE photo_id = ?').bind(photoId).all<{ species_id: number }>()
+  return results.map((r) => r.species_id)
+}
+
 /** その日にその施設にいた個体（写真に写っている子の候補） */
-export async function sealsAt(db: D1Database, facilityId: number, on: string): Promise<{ id: number; name: string }[]> {
+export async function sealsAt(db: D1Database, facilityId: number, on: string): Promise<TaggableSeal[]> {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name FROM residences r JOIN seals s ON s.id = r.seal_id
+      `SELECT s.id, s.name, s.species_id FROM residences r JOIN seals s ON s.id = r.seal_id
         WHERE r.facility_id = ?1
           AND (r.start_date IS NULL OR substr(?2, 1, length(r.start_date)) >= r.start_date)
           AND (r.end_date IS NULL OR substr(?2, 1, length(r.end_date)) <= r.end_date)
@@ -594,8 +603,54 @@ export async function sealsAt(db: D1Database, facilityId: number, on: string): P
         ORDER BY s.name_kana`,
     )
     .bind(facilityId, on)
-    .all<{ id: number; name: string }>()
+    .all<TaggableSeal>()
   return results
+}
+
+export type PhotoTagGroup = { id: number; slug: string; name_ja: string; seals: { id: number; name: string }[] }
+
+/**
+ * 写真に付けられる種と個体の候補を、種ごとにまとめる。
+ * 種は、施設が飼育している種と、その日にその施設にいた個体の種。個体が未登録の施設でも種は選べる
+ */
+export async function photoTagOptions(db: D1Database, facilityId: number, on: string): Promise<PhotoTagGroup[]> {
+  const [species, kept, seals] = await Promise.all([listSpecies(db), facilitySpecies(db, facilityId), sealsAt(db, facilityId, on)])
+  return groupPhotoTags(species, kept.map((k) => k.species_id), seals)
+}
+
+/** 種の並び順にそろえて、個体を種ごとに分ける。speciesIds の種は、個体がいなくても入れる */
+export function groupPhotoTags(species: Species[], speciesIds: number[], seals: TaggableSeal[]): PhotoTagGroup[] {
+  const wanted = new Set([...speciesIds, ...seals.map((s) => s.species_id)])
+  return species
+    .filter((sp) => wanted.has(sp.id))
+    .map((sp) => ({
+      id: sp.id,
+      slug: sp.slug,
+      name_ja: sp.name_ja,
+      seals: seals.filter((s) => s.species_id === sp.id).map((s) => ({ id: s.id, name: s.name })),
+    }))
+}
+
+/**
+ * 写真に写っている子と種を、送られてきたものでまるごと置き換える文。
+ * 種は、同じ種の個体が付いていないときだけ持つ（個体から分かるため）
+ */
+export function replacePhotoTags(db: D1Database, photoId: string, sealIds: number[], speciesIds: number[]): D1PreparedStatement[] {
+  return [
+    db.prepare('DELETE FROM photo_seals WHERE photo_id = ?').bind(photoId),
+    db.prepare('DELETE FROM photo_species WHERE photo_id = ?').bind(photoId),
+    ...sealIds.map((sealId) => db.prepare('INSERT OR IGNORE INTO photo_seals (photo_id, seal_id) SELECT ?, id FROM seals WHERE id = ?').bind(photoId, sealId)),
+    ...speciesIds.map((speciesId) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO photo_species (photo_id, species_id)
+           SELECT ?1, sp.id FROM species sp
+            WHERE sp.id = ?2
+              AND NOT EXISTS (SELECT 1 FROM photo_seals ps JOIN seals s ON s.id = ps.seal_id WHERE ps.photo_id = ?1 AND s.species_id = sp.id)`,
+        )
+        .bind(photoId, speciesId),
+    ),
+  ]
 }
 
 export async function photosOfUser(db: D1Database, userId: number): Promise<PhotoView[]> {

@@ -505,6 +505,37 @@ describe('写真の投稿', () => {
     expect(res.status).toBe(400)
   })
 
+  it('どの子か分からなくても、種を付ければ種のページに載る', async () => {
+    const owner = await login()
+    const speciesOf = async (photoId: string) =>
+      (await env.DB.prepare('SELECT species_id FROM photo_species WHERE photo_id = ? ORDER BY species_id').bind(photoId).all<{ species_id: number }>()).results.map((r) => r.species_id)
+    const slugOf = async (speciesId: number) => (await env.DB.prepare('SELECT slug FROM species WHERE id = ?').bind(speciesId).first<string>('slug'))!
+
+    // 個体が未登録のかもめ浜（施設 4）でも、飼育している種は候補に出る
+    const options = await (await get('/me/api/photo-tags?facility=4&on=2026-11-01', owner.cookie)).json<{ id: number; seals: unknown[] }[]>()
+    expect(options).toEqual([expect.objectContaining({ id: 2, seals: [] })])
+
+    const form = new FormData()
+    for (const [k, v] of Object.entries({ visit_id: 'new', new_facility_id: '4', new_visited_on: '2026-11-01', consent: 'yes', seals_0: '', species_0: '2' })) form.append(k, v)
+    form.append('image_0', new File([jpegWithExif()], 'a.jpg', { type: 'image/jpeg' }))
+    form.append('thumb_0', new File([jpegWithExif()], 'a_t.jpg', { type: 'image/jpeg' }))
+    const id = (await (await post('/me/photos', form, owner.cookie)).json<{ ids: string[] }>()).ids[0]
+    expect(await speciesOf(id)).toEqual([2])
+    expect(await (await get(`/species/${await slugOf(2)}`)).text()).toContain(`/photos/${id}/thumb`)
+    expect(await (await get(`/species/${await slugOf(1)}`)).text()).not.toContain(`/photos/${id}/thumb`)
+
+    // 同じ種の個体を付けたときは、種は個体から分かるので持たない。ほかの種は持つ
+    await post(`/me/photos/${id}/seals`, new URLSearchParams([['seal_id', '3'], ['species_id', '1'], ['species_id', '2']]), owner.cookie)
+    expect(await speciesOf(id)).toEqual([2])
+    expect(await (await get(`/species/${await slugOf(1)}`)).text()).toContain(`/photos/${id}/thumb`)
+    expect(await (await get(`/me/photos/${id}/edit`, owner.cookie)).text()).toMatch(/name="species_id" value="2" checked/)
+
+    // 外せば種のページから消える
+    await post(`/me/photos/${id}/seals`, {}, owner.cookie)
+    expect(await speciesOf(id)).toEqual([])
+    expect(await (await get(`/species/${await slugOf(2)}`)).text()).not.toContain(`/photos/${id}/thumb`)
+  })
+
   it('投稿したあとで、写っている子を付け替えられる', async () => {
     const owner = await login()
     // 流氷の丘水族館の 2026-10-01 にいたのはゴマ吉・ふぶき・つらら。みぞれはもういない

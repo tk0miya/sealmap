@@ -273,6 +273,9 @@ tr.done td { background: var(--bg); color: var(--muted); }
 .facility-card.unvisited { background: var(--bg); border-style: dashed; color: var(--muted); }
 .facility-card.unvisited .name { color: var(--muted); }
 .with-icon { display: flex; align-items: center; gap: 10px; }
+/* 写真の投稿：写っている子を種ごとにまとめた並び */
+.photo-tag-group { display: grid; gap: 6px; }
+.photo-tag-group .with-icon { gap: 6px; font-weight: 700; }
 .sp-icon.faded { filter: grayscale(0.6); opacity: 0.8; }
 .family a .sp-icon { margin-bottom: 2px; }
 .family a.self .sp-icon { box-shadow: 0 0 0 2px #fff; }

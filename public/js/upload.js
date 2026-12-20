@@ -12,9 +12,13 @@
   const note = form.querySelector('[data-suggest-note]')
   const newVisit = form.querySelector('[data-new-visit]')
   const presetSeal = form.dataset.presetSeal
-  /** @type {{full: Blob, thumb: Blob, takenOn: string | null, seals: Set<number>, el: HTMLElement}[]} */
+  /**
+   * species は「どの子か分からない」を選んだ種。touched は本人が選び直したかどうか（はじめの選択を入れ直さないため）
+   * @type {{full: Blob, thumb: Blob, takenOn: string | null, seals: Set<number>, species: Set<number>, touched: boolean, el: HTMLElement}[]}
+   */
   let items = []
-  let candidates = []
+  /** 種ごとにまとめた、写っている子の候補 @type {{id: number, slug: string, name_ja: string, seals: {id: number, name: string}[]}[]} */
+  let groups = []
 
   const showError = (msg) => {
     errorBox.textContent = msg
@@ -107,31 +111,76 @@
     newVisit.hidden = !radio || radio.value !== 'new'
     const v = selectedVisit()
     if (!v || !v.facility || !v.on) return
-    const res = await fetch(`/me/api/seals-at?facility=${encodeURIComponent(v.facility)}&on=${encodeURIComponent(v.on)}`)
-    candidates = res.ok ? await res.json() : []
+    const res = await fetch(`/me/api/photo-tags?facility=${encodeURIComponent(v.facility)}&on=${encodeURIComponent(v.on)}`)
+    groups = res.ok ? await res.json() : []
     for (const item of items) renderSealChips(item)
   }
 
+  const chip = (label, pressed, onClick) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'chip'
+    b.textContent = label
+    b.setAttribute('aria-pressed', String(pressed))
+    b.addEventListener('click', onClick)
+    return b
+  }
+
+  /**
+   * 写っている子を種ごとに並べ、各種の先頭に「どの子か分からない」を置く。
+   * 同じ種の中では、個体と「どの子か分からない」はどちらか一方だけを選べる
+   */
   const renderSealChips = (item) => {
     const box = item.el.querySelector('[data-seal-chips]')
-    for (const id of [...item.seals]) if (!candidates.some((c) => c.id === id)) item.seals.delete(id)
-    if (candidates.length === 0) {
-      box.textContent = 'この訪問の日にいた子の登録がありません'
+    const sealIds = new Set(groups.flatMap((g) => g.seals.map((s) => s.id)))
+    for (const id of [...item.seals]) if (!sealIds.has(id)) item.seals.delete(id)
+    for (const id of [...item.species]) if (!groups.some((g) => g.id === id)) item.species.delete(id)
+    // 飼育している種が1種だけなら、その種をはじめから選んでおく。本人が外せば、そのままにする
+    if (!item.touched && groups.length === 1 && item.seals.size === 0) item.species.add(groups[0].id)
+    if (groups.length === 0) {
+      box.textContent = 'この施設の種と、訪問の日にいた子の登録がありません'
       return
     }
+    const rerender = () => {
+      item.touched = true
+      renderSealChips(item)
+    }
     box.replaceChildren(
-      ...candidates.map((c) => {
-        const b = document.createElement('button')
-        b.type = 'button'
-        b.className = 'chip'
-        b.textContent = c.name
-        b.setAttribute('aria-pressed', String(item.seals.has(c.id)))
-        b.addEventListener('click', () => {
-          if (item.seals.has(c.id)) item.seals.delete(c.id)
-          else item.seals.add(c.id)
-          b.setAttribute('aria-pressed', String(item.seals.has(c.id)))
-        })
-        return b
+      ...groups.map((g) => {
+        const row = document.createElement('div')
+        row.className = 'photo-tag-group'
+        const head = document.createElement('span')
+        head.className = 'small with-icon'
+        const icon = document.createElement('img')
+        icon.className = 'sp-icon'
+        icon.src = `/img/species/${g.slug}.svg`
+        icon.alt = ''
+        icon.width = icon.height = 22
+        head.append(icon, g.name_ja)
+        const chips = document.createElement('div')
+        chips.className = 'chips'
+        chips.append(
+          chip('どの子か分からない', item.species.has(g.id), () => {
+            if (item.species.has(g.id)) item.species.delete(g.id)
+            else {
+              item.species.add(g.id)
+              for (const s of g.seals) item.seals.delete(s.id)
+            }
+            rerender()
+          }),
+          ...g.seals.map((s) =>
+            chip(s.name, item.seals.has(s.id), () => {
+              if (item.seals.has(s.id)) item.seals.delete(s.id)
+              else {
+                item.seals.add(s.id)
+                item.species.delete(g.id)
+              }
+              rerender()
+            }),
+          ),
+        )
+        row.append(head, chips)
+        return row
       }),
     )
   }
@@ -172,11 +221,12 @@
         label.className = 'small muted'
         label.textContent = '写っている子（任意）'
         const chips = document.createElement('div')
-        chips.className = 'chips small'
+        chips.className = 'stack'
+        chips.style.gap = '8px'
         chips.dataset.sealChips = ''
         el.append(img, label, chips)
         previews.append(el)
-        const item = { ...p, seals: new Set(presetSeal ? [Number(presetSeal)] : []), el }
+        const item = { ...p, seals: new Set(presetSeal ? [Number(presetSeal)] : []), species: new Set(), touched: false, el }
         items.push(item)
       } catch {
         showError(source.failed)
@@ -295,6 +345,7 @@
       data.append(`image_${i}`, item.full, `photo_${i}.jpg`)
       data.append(`thumb_${i}`, item.thumb, `thumb_${i}.jpg`)
       data.append(`seals_${i}`, [...item.seals].join(','))
+      data.append(`species_${i}`, [...item.species].join(','))
     })
     submit.disabled = true
     submit.textContent = '送信中…'
