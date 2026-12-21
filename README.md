@@ -29,6 +29,17 @@ Google OAuth のクライアントには、次を設定する。
 - リダイレクト URI に、ログイン用の `/auth/callback` と、Google フォトから写真を選ぶための `/me/google-photos/callback` を登録する。それぞれ `http://localhost:8787` と本番の `https://sealmap.monochrome.jp` の両方
 - Google Cloud で Google Photos Picker API を有効にし、OAuth 同意画面のスコープに `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` を加える
 
+## ニュース
+
+ニュースは `news/<年>.jsonl` に書き、PR がマージされると、デプロイのときに変わった年の分が D1 に反映される（`docs/decisions.md`）。候補の収集は Claude Code のスキル（`.claude/skills/collect-news/SKILL.md`）で行う。
+
+```bash
+npm run news:check               # ファイルを検査する（本番のサイトに施設・個体・種があるかも確かめる）
+npm run news:check -- --offline  # 本番のサイトに問い合わせずに検査する
+npm run news:sync:local          # ローカルのデータベースに、変わった年のニュースを入れ直す
+npm run news:sync:local -- 2026  # 指定した年を必ず入れ直す
+```
+
 ## テスト
 
 ```bash
