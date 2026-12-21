@@ -1,6 +1,6 @@
-import { ageLabel, isBaby, todayJst, yearMonthLabel } from '../lib/dates'
+import { ageLabel, formatPartialDate, isBaby, todayJst, yearMonthLabel } from '../lib/dates'
 import { SEX } from '../lib/labels'
-import type { FacilityCard as FacilityCardData, PhotoView, SealSummary } from '../lib/queries'
+import type { FacilityCard as FacilityCardData, NewsView, PhotoView, SealSummary } from '../lib/queries'
 
 import { speciesIconUrl } from '../lib/species-icons'
 
@@ -166,5 +166,40 @@ export function Avatar({ name }: { name: string | null }) {
     <span class="avatar" aria-hidden="true">
       {(name ?? '?').slice(0, 1)}
     </span>
+  )
+}
+
+/**
+ * ニュースの一覧。見出しは元の記事へのリンクにし、結びついた施設・個体・種を添える。
+ * links を false にすると添えない（施設や個体のページで、そのページ自身が並ぶのを避けるため）
+ */
+export function NewsList({ news, links = true }: { news: NewsView[]; links?: boolean }) {
+  return (
+    <ul class="list news-list">
+      {news.map((n) => (
+        <li>
+          <a class="news-title" href={n.url} target="_blank" rel="noopener">{n.title}</a>
+          <div class="small muted">
+            <time datetime={n.published_on}>{formatPartialDate(n.published_on)}</time> ・ {n.source}
+          </div>
+          {links && n.facilities.length + n.seals.length + n.species.length > 0 && (
+            <div class="tags">
+              {n.facilities.map((f) => <a class="tag gray" href={`/facilities/${f.slug}`}>{f.name}</a>)}
+              {n.seals.map((s) => <a class="tag ok" href={`/seals/${s.id}`}>{s.name}</a>)}
+              {n.species.map((sp) => <a class="tag icon-tag" href={`/species/${sp.slug}`}><SpeciesIcon slug={sp.slug} size={18} />{sp.name_ja}</a>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** 外部の記事へのリンク集であることと、内容は元の記事で確かめてほしいことを伝える */
+export function NewsNote() {
+  return (
+    <p class="small muted" style="margin:0">
+      インターネット上で公開されたアザラシのニュースへのリンクです。内容は各媒体のページでご確認ください。
+    </p>
   )
 }

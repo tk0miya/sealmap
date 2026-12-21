@@ -3,7 +3,7 @@ import { raw } from 'hono/html'
 import type { CurrentUser } from '../env'
 import { LOGIN_LABEL } from './components'
 
-export type NavKey = 'map' | 'facilities' | 'seals' | 'species' | 'me' | null
+export type NavKey = 'map' | 'facilities' | 'seals' | 'species' | 'news' | 'me' | null
 
 type Props = {
   title: string
@@ -91,6 +91,7 @@ export function Layout({ title, user, nav = null, children, maps, scripts = [], 
                 <a href="/facilities" aria-current={current('facilities')}>施設</a>
                 <a href="/seals" aria-current={current('seals')}>個体</a>
                 <a href="/species" aria-current={current('species')}>種の図鑑</a>
+                <a href="/news" aria-current={current('news')}>ニュース</a>
               </nav>
               <div class="spacer"></div>
               {user ? (

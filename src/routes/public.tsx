@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { prefectureName, REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, PhotoGrid, PhotoStrip, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, NewsList, NewsNote, PhotoGrid, PhotoStrip, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { canonicalUrl, excerpt, Layout, mapsConfig } from '../views/layout'
 
 /** プライバシーポリシーに載せる問い合わせ先 */
@@ -16,12 +16,13 @@ publicRoutes.get('/', async (c) => {
   const db = c.env.DB
   const today = todayJst()
   const user = c.get('user')
-  const [species, stats, recent, photos, birthdays, visits] = await Promise.all([
+  const [species, stats, recent, photos, birthdays, news, visits] = await Promise.all([
     q.listSpecies(db),
     q.speciesStats(db),
     q.recentlyUpdated(db),
     q.recentPhotos(db),
     q.birthdaysOn(db, today),
+    q.recentNews(db, 5),
     user ? q.visitCountsBySlugOf(db, user.id) : undefined,
   ])
   const hero = (
@@ -57,6 +58,16 @@ publicRoutes.get('/', async (c) => {
         <section class="stack" aria-labelledby="photos-h">
           <h2 id="photos-h">新しく投稿された写真</h2>
           <PhotoStrip photos={photos} withFacility />
+        </section>
+      )}
+
+      {news.length > 0 && (
+        <section class="card" aria-labelledby="news-h">
+          <div class="head-row">
+            <h2 id="news-h">アザラシニュース</h2>
+            <a href="/news">ニュースをすべて見る →</a>
+          </div>
+          <NewsList news={news} />
         </section>
       )}
 
@@ -200,12 +211,13 @@ publicRoutes.get('/facilities/:slug', async (c) => {
   const f = await q.getFacilityBySlug(db, c.req.param('slug'))
   if (!f) return c.notFound()
   const today = todayJst()
-  const [kept, current, past, reports, photos, favorite, myVisits] = await Promise.all([
+  const [kept, current, past, reports, photos, news, favorite, myVisits] = await Promise.all([
     q.facilitySpecies(db, f.id),
     q.currentSealsAt(db, f.id),
     q.pastSealsAt(db, f.id),
     q.visitReportsAt(db, f.id),
     q.photosAtFacility(db, f.id),
+    q.newsOfFacility(db, f.id),
     user ? q.isFavoriteFacility(db, user.id, f.id) : Promise.resolve(false),
     user ? q.visitsOf(db, user.id).then((vs) => vs.filter((v) => v.facility_id === f.id)) : Promise.resolve([]),
   ])
@@ -280,6 +292,16 @@ publicRoutes.get('/facilities/:slug', async (c) => {
           )}
         </aside>
       </div>
+
+      {news.length > 0 && (
+        <section class="card" aria-labelledby="news-h">
+          <div class="head-row">
+            <h2 id="news-h">ニュース</h2>
+            <a href="/news">アザラシニュース →</a>
+          </div>
+          <NewsList news={news} links={false} />
+        </section>
+      )}
 
       <section class="card" aria-labelledby="rep-h">
         <div class="head-row">
@@ -413,11 +435,12 @@ publicRoutes.get('/seals/:id{[0-9]+}', async (c) => {
   const seal = await q.getSeal(db, Number(c.req.param('id')))
   if (!seal) return c.notFound()
   const today = todayJst()
-  const [family, residences, photos, comments, favorite, myVisits] = await Promise.all([
+  const [family, residences, photos, comments, news, favorite, myVisits] = await Promise.all([
     q.familyOf(db, seal),
     q.residencesOf(db, seal.id),
     q.photosOfSeal(db, seal.id),
     q.sealCommentsOf(db, seal.id),
+    q.newsOfSeal(db, seal.id),
     user ? q.isFavoriteSeal(db, user.id, seal.id) : Promise.resolve(false),
     user ? q.visitsOf(db, user.id, 20) : Promise.resolve([]),
   ])
@@ -515,6 +538,16 @@ publicRoutes.get('/seals/:id{[0-9]+}', async (c) => {
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {news.length > 0 && (
+        <section class="card" aria-labelledby="news-h">
+          <div class="head-row">
+            <h2 id="news-h">ニュース</h2>
+            <a href="/news">アザラシニュース →</a>
+          </div>
+          <NewsList news={news} links={false} />
         </section>
       )}
 
@@ -639,6 +672,103 @@ publicRoutes.get('/species/:slug', async (c) => {
           </div>
         )}
       </section>
+    </Layout>,
+  )
+})
+
+// ---- ニュース ----
+
+/** ニュースの一覧の 1 ページの件数。スマホで数画面に収まるようにする */
+const NEWS_PAGE_SIZE = 20
+
+const NEWS_DESCRIPTION = 'インターネット上で公開された、水族館・動物園や野生のアザラシのニュースへのリンク集です。'
+
+function NewsYears({ years, current }: { years: number[]; current?: number }) {
+  if (years.length === 0) return null
+  return (
+    <nav class="chips scroll" aria-label="年ごとのニュース">
+      <a class={current === undefined ? 'chip on' : 'chip'} href="/news">すべて</a>
+      {years.map((y) => (
+        <a class={current === y ? 'chip on' : 'chip'} href={`/news/${y}`}>{`${y}年`}</a>
+      ))}
+    </nav>
+  )
+}
+
+/** ページ送り。1 ページに収まるときは出さない */
+function NewsPager({ path, page, pages }: { path: string; page: number; pages: number }) {
+  if (pages <= 1) return null
+  const href = (p: number) => (p === 1 ? path : `${path}?page=${p}`)
+  return (
+    <nav class="pager" aria-label="ページ送り">
+      {page > 1 ? <a href={href(page - 1)} rel="prev">← 新しいニュース</a> : <span />}
+      <span class="small muted">{`${page} / ${pages} ページ`}</span>
+      {page < pages ? <a href={href(page + 1)} rel="next">過去のニュース →</a> : <span />}
+    </nav>
+  )
+}
+
+/** クエリの page を読む。ないときは 1 ページ目。数字でないものや 0 は undefined（404 にする） */
+function pageParam(value: string | undefined): number | undefined {
+  if (value === undefined) return 1
+  if (!/^[0-9]+$/.test(value)) return undefined
+  const n = Number(value)
+  return n >= 1 ? n : undefined
+}
+
+/** ニュースの一覧の 1 ページ分を引く。範囲外のページなら undefined */
+async function loadNewsPage(db: D1Database, page: number, year?: number) {
+  const { news, total } = await q.newsPage(db, { year, offset: (page - 1) * NEWS_PAGE_SIZE, limit: NEWS_PAGE_SIZE })
+  const pages = Math.max(1, Math.ceil(total / NEWS_PAGE_SIZE))
+  if (page > pages) return undefined
+  return { news, total, pages }
+}
+
+/** 2 ページ目以降は、そのページ自身を正規の URL にする */
+const pagedUrl = (url: string, page: number) => (page === 1 ? url : `${url}?page=${page}`)
+const pagedTitle = (title: string, page: number) => (page === 1 ? title : `${title}（${page}ページ目）`)
+
+publicRoutes.get('/news', async (c) => {
+  const db = c.env.DB
+  const page = pageParam(c.req.query('page'))
+  if (page === undefined) return c.notFound()
+  const [result, years] = await Promise.all([loadNewsPage(db, page), q.newsYears(db)])
+  if (!result) return c.notFound()
+  return c.html(
+    <Layout title={pagedTitle('アザラシニュース', page)} description={NEWS_DESCRIPTION} url={pagedUrl(canonicalUrl(c), page)} user={c.get('user')} nav="news">
+      <h1>アザラシニュース</h1>
+      <NewsNote />
+      <NewsYears years={years} />
+      {result.news.length === 0 ? (
+        <p class="empty">まだニュースがありません。</p>
+      ) : (
+        <section class="card">
+          <NewsList news={result.news} />
+        </section>
+      )}
+      <NewsPager path="/news" page={page} pages={result.pages} />
+    </Layout>,
+  )
+})
+
+publicRoutes.get('/news/:year{[0-9]{4}}', async (c) => {
+  const db = c.env.DB
+  const year = Number(c.req.param('year'))
+  const page = pageParam(c.req.query('page'))
+  if (page === undefined) return c.notFound()
+  const [result, years] = await Promise.all([loadNewsPage(db, page, year), q.newsYears(db)])
+  if (!result || result.total === 0) return c.notFound()
+  const title = `${year}年のアザラシニュース`
+  return c.html(
+    <Layout title={pagedTitle(title, page)} description={NEWS_DESCRIPTION} url={pagedUrl(canonicalUrl(c), page)} user={c.get('user')} nav="news">
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'アザラシニュース', href: '/news' }, { label: `${year}年` }]} />
+      <h1>{title} <span class="small muted">{result.total} 件</span></h1>
+      <NewsNote />
+      <NewsYears years={years} current={year} />
+      <section class="card">
+        <NewsList news={result.news} />
+      </section>
+      <NewsPager path={`/news/${year}`} page={page} pages={result.pages} />
     </Layout>,
   )
 })

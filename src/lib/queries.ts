@@ -812,3 +812,107 @@ export async function similarSeals(
     .filter((s) => s.close || (s.facility_id === p.facility_id && !s.death_date))
     .sort((a, b) => Number(b.close) - Number(a.close) || a.name_kana.localeCompare(b.name_kana, 'ja'))
 }
+
+// ---- ニュース ----
+
+export type NewsView = {
+  id: number
+  url: string
+  published_on: string
+  title: string
+  source: string
+  facilities: { slug: string; name: string }[]
+  seals: { id: number; name: string }[]
+  species: { slug: string; name_ja: string }[]
+}
+
+type NewsRow = { id: number; url: string; published_on: string; title: string; source: string }
+
+/** ニュースの行に、結びついた施設・個体・種を添える */
+async function withNewsLinks(db: D1Database, rows: NewsRow[]): Promise<NewsView[]> {
+  if (rows.length === 0) return []
+  // 件数が多くても bind の数の上限に当たらないよう、ID は JSON の配列で渡す
+  const ids = JSON.stringify(rows.map((r) => r.id))
+  const [facilities, seals, species] = await db.batch([
+    db.prepare(
+      `SELECT nf.news_id, f.slug, f.name FROM news_facilities nf JOIN facilities f ON f.id = nf.facility_id
+        WHERE nf.news_id IN (SELECT value FROM json_each(?)) ORDER BY f.name_kana`,
+    ).bind(ids),
+    db.prepare(
+      `SELECT ns.news_id, s.id, s.name FROM news_seals ns JOIN seals s ON s.id = ns.seal_id
+        WHERE ns.news_id IN (SELECT value FROM json_each(?)) ORDER BY s.name_kana`,
+    ).bind(ids),
+    db.prepare(
+      `SELECT nsp.news_id, sp.slug, sp.name_ja FROM news_species nsp JOIN species sp ON sp.id = nsp.species_id
+        WHERE nsp.news_id IN (SELECT value FROM json_each(?)) ORDER BY sp.sort_order`,
+    ).bind(ids),
+  ])
+  const group = <T extends { news_id: number }>(list: T[]) => {
+    const m = new Map<number, Omit<T, 'news_id'>[]>()
+    for (const { news_id, ...rest } of list) m.set(news_id, [...(m.get(news_id) ?? []), rest])
+    return m
+  }
+  const f = group(facilities.results as { news_id: number; slug: string; name: string }[])
+  const s = group(seals.results as { news_id: number; id: number; name: string }[])
+  const sp = group(species.results as { news_id: number; slug: string; name_ja: string }[])
+  return rows.map((r) => ({ ...r, facilities: f.get(r.id) ?? [], seals: s.get(r.id) ?? [], species: sp.get(r.id) ?? [] }))
+}
+
+/** 新しいニュース。同じ日は登録の順（ファイルの行の順）の逆にする */
+export async function recentNews(db: D1Database, limit: number): Promise<NewsView[]> {
+  const { results } = await db
+    .prepare('SELECT id, url, published_on, title, source FROM news ORDER BY published_on DESC, id DESC LIMIT ?')
+    .bind(limit)
+    .all<NewsRow>()
+  return withNewsLinks(db, results)
+}
+
+/** ニュースの一覧の 1 ページ分（新しい順）と、全体の件数。year を渡すとその年に絞る */
+export async function newsPage(
+  db: D1Database,
+  { year, offset, limit }: { year?: number; offset: number; limit: number },
+): Promise<{ news: NewsView[]; total: number }> {
+  // 年で絞らないときは、すべての日付を含む範囲にする
+  const range = year === undefined ? ['0000-01-01', '9999-12-31'] : [`${year}-01-01`, `${year + 1}-01-01`]
+  const where = 'WHERE published_on >= ? AND published_on < ?'
+  const [rows, count] = await db.batch([
+    db
+      .prepare(`SELECT id, url, published_on, title, source FROM news ${where} ORDER BY published_on DESC, id DESC LIMIT ? OFFSET ?`)
+      .bind(...range, limit, offset),
+    db.prepare(`SELECT count(*) AS total FROM news ${where}`).bind(...range),
+  ])
+  const total = (count.results[0] as { total: number }).total
+  return { news: await withNewsLinks(db, rows.results as NewsRow[]), total }
+}
+
+/** ニュースのある年（新しい順） */
+export async function newsYears(db: D1Database): Promise<number[]> {
+  const { results } = await db
+    .prepare(`SELECT DISTINCT CAST(substr(published_on, 1, 4) AS INTEGER) AS year FROM news ORDER BY year DESC`)
+    .all<{ year: number }>()
+  return results.map((r) => r.year)
+}
+
+/** 施設に結びついたニュース（新しい順） */
+export async function newsOfFacility(db: D1Database, facilityId: number, limit = 5): Promise<NewsView[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT n.id, n.url, n.published_on, n.title, n.source FROM news n JOIN news_facilities nf ON nf.news_id = n.id
+        WHERE nf.facility_id = ? ORDER BY n.published_on DESC, n.id DESC LIMIT ?`,
+    )
+    .bind(facilityId, limit)
+    .all<NewsRow>()
+  return withNewsLinks(db, results)
+}
+
+/** 個体に結びついたニュース（新しい順） */
+export async function newsOfSeal(db: D1Database, sealId: number, limit = 5): Promise<NewsView[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT n.id, n.url, n.published_on, n.title, n.source FROM news n JOIN news_seals ns ON ns.news_id = n.id
+        WHERE ns.seal_id = ? ORDER BY n.published_on DESC, n.id DESC LIMIT ?`,
+    )
+    .bind(sealId, limit)
+    .all<NewsRow>()
+  return withNewsLinks(db, results)
+}
