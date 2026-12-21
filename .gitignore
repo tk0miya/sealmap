@@ -1,3 +1,9 @@
-node_modules/
-.wrangler/
-.dev.vars
+# NOTE: Entries are sorted in ASCII order.
+
+.DS_Store
+/.claude/settings.local.json
+/.claude/worktrees/
+/.dev.vars
+/.wrangler/
+/dist/
+/node_modules/

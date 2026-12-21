@@ -1,0 +1,56 @@
+name: Biome migrate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3.2.0
+        id: app-token
+        with:
+          client-id: ${{ vars.REPO_HOUSEKEEPER_CLIENT_ID }}
+          private-key: ${{ secrets.REPO_HOUSEKEEPER_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Check out the latest main rather than the triggering commit. If main has
+      # moved on (e.g. a workflow update merged right after), a branch based on
+      # an older commit would look like it reverts workflow files, and the push
+      # gets rejected because the token lacks the `workflows` permission.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run biome migrate
+        run: npx biome migrate --write
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v8.1.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore/biome-migrate
+          delete-branch: true
+          commit-message: "chore: run biome migrate"
+          title: "chore: run biome migrate"
+          body: |
+            Diff produced by running `biome migrate --write` to keep the configuration in sync with the installed `@biomejs/biome` version.
+          labels: auto-merge
