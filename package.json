@@ -10,7 +10,9 @@
     "db:seed:local": "wrangler d1 execute sealmap --local --file=seed/sample.sql",
     "db:seed:facilities:local": "wrangler d1 execute sealmap --local --file=seed/facilities.sql",
     "db:seed:facilities:remote": "wrangler d1 execute sealmap --remote --file=seed/facilities.sql",
-    "typecheck": "tsc --noEmit",
+    "news:check": "node scripts/news.ts check",
+    "news:sync:local": "node scripts/news.ts sync --local",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "test": "vitest run"
   },
   "dependencies": {

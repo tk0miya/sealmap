@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # ニュースのファイルの形式を確かめる。施設・個体・種が本番のサイトにあるかは収集のスキルで確かめる
+      - run: npm run news:check -- --offline
 
   deploy:
     needs: test
@@ -40,4 +42,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run db:migrate:remote
+      # ファイルが反映済みのものと違う年のニュースだけを D1 に入れ直す
+      - run: node scripts/news.ts sync --remote
       - run: npm run deploy
