@@ -12,9 +12,13 @@
   const note = form.querySelector('[data-suggest-note]')
   const newVisit = form.querySelector('[data-new-visit]')
   const presetSeal = form.dataset.presetSeal
-  /** @type {{full: Blob, thumb: Blob, takenOn: string | null, seals: Set<number>, el: HTMLElement}[]} */
+  /**
+   * species は写っている種、seals は写っている子。touched は本人が選び直したかどうか（はじめの選択を入れ直さないため）
+   * @type {{full: Blob, thumb: Blob, takenOn: string | null, seals: Set<number>, species: Set<number>, touched: boolean, el: HTMLElement}[]}
+   */
   let items = []
-  let candidates = []
+  /** 種ごとにまとめた、写っている子の候補 @type {{id: number, slug: string, name_ja: string, seals: {id: number, name: string}[]}[]} */
+  let groups = []
 
   const showError = (msg) => {
     errorBox.textContent = msg
@@ -107,34 +111,12 @@
     newVisit.hidden = !radio || radio.value !== 'new'
     const v = selectedVisit()
     if (!v || !v.facility || !v.on) return
-    const res = await fetch(`/me/api/seals-at?facility=${encodeURIComponent(v.facility)}&on=${encodeURIComponent(v.on)}`)
-    candidates = res.ok ? await res.json() : []
+    const res = await fetch(`/me/api/photo-tags?facility=${encodeURIComponent(v.facility)}&on=${encodeURIComponent(v.on)}`)
+    groups = res.ok ? await res.json() : []
     for (const item of items) renderSealChips(item)
   }
 
-  const renderSealChips = (item) => {
-    const box = item.el.querySelector('[data-seal-chips]')
-    for (const id of [...item.seals]) if (!candidates.some((c) => c.id === id)) item.seals.delete(id)
-    if (candidates.length === 0) {
-      box.textContent = 'この訪問の日にいた子の登録がありません'
-      return
-    }
-    box.replaceChildren(
-      ...candidates.map((c) => {
-        const b = document.createElement('button')
-        b.type = 'button'
-        b.className = 'chip'
-        b.textContent = c.name
-        b.setAttribute('aria-pressed', String(item.seals.has(c.id)))
-        b.addEventListener('click', () => {
-          if (item.seals.has(c.id)) item.seals.delete(c.id)
-          else item.seals.add(c.id)
-          b.setAttribute('aria-pressed', String(item.seals.has(c.id)))
-        })
-        return b
-      }),
-    )
-  }
+  const renderSealChips = (item) => window.sealmapPhotoTags.render(item.el.querySelector('[data-seal-chips]'), item, groups)
 
   const suggestVisit = (date) => {
     if (!date || form.querySelector('input[name=visit_id]:checked:not([value=new])')) return
@@ -168,15 +150,13 @@
         img.src = URL.createObjectURL(p.thumb)
         img.alt = '選んだ写真'
         img.style.cssText = 'aspect-ratio:4/3;object-fit:cover;border-radius:10px;width:100%'
-        const label = document.createElement('span')
-        label.className = 'small muted'
-        label.textContent = '写っている子（任意）'
         const chips = document.createElement('div')
-        chips.className = 'chips small'
+        chips.className = 'stack'
+        chips.style.gap = '6px'
         chips.dataset.sealChips = ''
-        el.append(img, label, chips)
+        el.append(img, chips)
         previews.append(el)
-        const item = { ...p, seals: new Set(presetSeal ? [Number(presetSeal)] : []), el }
+        const item = { ...p, seals: new Set(presetSeal ? [Number(presetSeal)] : []), species: new Set(), touched: false, el }
         items.push(item)
       } catch {
         showError(source.failed)
@@ -295,6 +275,7 @@
       data.append(`image_${i}`, item.full, `photo_${i}.jpg`)
       data.append(`thumb_${i}`, item.thumb, `thumb_${i}.jpg`)
       data.append(`seals_${i}`, [...item.seals].join(','))
+      data.append(`species_${i}`, [...item.species].join(','))
     })
     submit.disabled = true
     submit.textContent = '送信中…'

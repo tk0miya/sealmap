@@ -230,7 +230,7 @@ meRoutes.get('/me', async (c) => {
                   {p.facility_name} ・ {p.status === 'published' ? '公開中' : `非表示${p.hidden_reason ? `（${p.hidden_reason}）` : ''}`}
                 </figcaption>
                 <div class="tags">
-                  <a class="btn plain small" href={`/me/photos/${p.id}/edit`}>写っている子を編集</a>
+                  <a class="btn plain small" href={`/me/photos/${p.id}/edit`}>写っているアザラシを編集</a>
                   <form method="post" action={`/me/photos/${p.id}/delete`} class="inline">
                     <button class="btn plain small" type="submit">削除</button>
                   </form>
@@ -608,7 +608,7 @@ meRoutes.get('/me/photos/new', async (c) => {
   const facility = facilitySlug ? facilities.find((f) => f.slug === facilitySlug) : undefined
   const candidates = facility ? visits.filter((v) => v.facility_id === facility.id) : visits
   return c.html(
-    <Layout title="写真を投稿" user={user} nav="me" scripts={['/js/upload.js']}>
+    <Layout title="写真を投稿" user={user} nav="me" scripts={['/js/photo-tags.js', '/js/upload.js']}>
       <h1>写真を投稿</h1>
       <form class="form" data-upload data-preset-seal={preset ? String(preset) : ''} data-today={todayJst()}>
         <section class="card">
@@ -623,7 +623,7 @@ meRoutes.get('/me/photos/new', async (c) => {
             <span class="small muted" data-google-photos-status aria-live="polite"></span>
           </div>
           <div class="grid" style="--min:200px" data-previews></div>
-          <span class="small muted">写っている子が分からなくても投稿できます。その場合は施設のページに掲載されます。</span>
+          <span class="small muted">写っている種を選ぶと、その種の子から写っている子を選べます。種だけでも種のページに載ります。何も選ばずに投稿することもできます。</span>
         </section>
         <section class="card">
           <h2>2. どの訪問の写真？</h2>
@@ -672,12 +672,11 @@ meRoutes.get('/me/google-photos/status', (c) => googlePhotos.status(c))
 meRoutes.get('/me/google-photos/media', (c) => googlePhotos.media(c))
 meRoutes.post('/me/google-photos/finish', (c) => googlePhotos.finish(c))
 
-/** 訪問した日にその施設にいた個体（写っている子の候補） */
-meRoutes.get('/me/api/seals-at', async (c) => {
+/** 写っている子と種の候補。施設が飼育している種と、訪問した日にその施設にいた個体を、種ごとにまとめる */
+meRoutes.get('/me/api/photo-tags', async (c) => {
   const facilityId = Number(c.req.query('facility'))
   const on = c.req.query('on') ?? todayJst()
-  const results = await q.sealsAt(c.env.DB, facilityId, on)
-  return c.json(results)
+  return c.json(await q.photoTagOptions(c.env.DB, facilityId, on))
 })
 
 meRoutes.post('/me/photos', async (c) => {
@@ -715,13 +714,10 @@ meRoutes.post('/me/photos', async (c) => {
       const id = crypto.randomUUID()
       await c.env.PHOTOS.put(photoKey(id, 'full'), full, { httpMetadata: { contentType: 'image/jpeg' } })
       await c.env.PHOTOS.put(photoKey(id, 'thumb'), thumb, { httpMetadata: { contentType: 'image/jpeg' } })
-      const stmts = [
+      await db.batch([
         db.prepare('INSERT INTO photos (id, user_id, visit_id) VALUES (?, ?, ?)').bind(id, user.id, visitId),
-      ]
-      for (const sealId of p.seals) {
-        stmts.push(db.prepare('INSERT OR IGNORE INTO photo_seals (photo_id, seal_id) SELECT ?, id FROM seals WHERE id = ?').bind(id, sealId))
-      }
-      await db.batch(stmts)
+        ...q.replacePhotoTags(db, id, p.seals, p.species),
+      ])
       created.push(id)
     }
     return c.json({ ok: true, ids: created, redirect: '/me' })
@@ -732,7 +728,12 @@ meRoutes.post('/me/photos', async (c) => {
   }
 })
 
-type IncomingPhoto = { full: File; thumb: File; seals: number[] }
+type IncomingPhoto = { full: File; thumb: File; seals: number[]; species: number[] }
+
+/** カンマ区切りの ID の並び */
+function idList(raw: unknown): number[] {
+  return typeof raw === 'string' && raw ? [...new Set(raw.split(',').map(Number).filter(Number.isInteger))].slice(0, 20) : []
+}
 
 function collectPhotos(form: Record<string, string | File | (string | File)[]>): IncomingPhoto[] {
   const out: IncomingPhoto[] = []
@@ -743,9 +744,7 @@ function collectPhotos(form: Record<string, string | File | (string | File)[]>):
     const thumb = form[`thumb_${i}`]
     if (!(thumb instanceof File)) throw new FormError('サムネイルがありません')
     if (full.size > MAX_FULL_BYTES || thumb.size > MAX_THUMB_BYTES) throw new FormError('写真のサイズが大きすぎます')
-    const sealsRaw = form[`seals_${i}`]
-    const seals = typeof sealsRaw === 'string' && sealsRaw ? sealsRaw.split(',').map(Number).filter(Number.isInteger).slice(0, 20) : []
-    out.push({ full, thumb, seals })
+    out.push({ full, thumb, seals: idList(form[`seals_${i}`]), species: idList(form[`species_${i}`]) })
   }
   return out
 }
@@ -755,31 +754,60 @@ meRoutes.get('/me/photos/:id/edit', async (c) => {
   const user = currentUser(c)
   const photo = await q.getPhoto(db, c.req.param('id'))
   if (!photo || photo.user_id !== user.id) return c.notFound()
-  const [candidates, tagged] = await Promise.all([q.sealsAt(db, photo.facility_id, photo.visited_on), q.sealsInPhoto(db, photo.id)])
-  // いまは候補に入らない子（あとで在籍履歴が直された場合など）が付いていても、外せるように選択肢に残す
-  const options = [...candidates, ...tagged.filter((t) => !candidates.some((s) => s.id === t.id))]
+  const [species, kept, candidates, tagged, taggedSpecies] = await Promise.all([
+    q.listSpecies(db),
+    q.facilitySpecies(db, photo.facility_id),
+    q.sealsAt(db, photo.facility_id, photo.visited_on),
+    q.sealsInPhoto(db, photo.id),
+    q.speciesIdsInPhoto(db, photo.id),
+  ])
+  // いまは候補に入らない子や種（あとで在籍履歴が直された場合など）が付いていても、外せるように選択肢に残す
+  const seals = [...candidates, ...tagged.filter((t) => !candidates.some((s) => s.id === t.id))]
+  const groups = q.groupPhotoTags(species, [...kept.map((k) => k.species_id), ...taggedSpecies], seals)
   const taggedIds = new Set(tagged.map((t) => t.id))
+  const taggedSpeciesIds = new Set(taggedSpecies)
   return c.html(
-    <Layout title="写っている子を編集" user={user} nav="me">
-      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写っている子を編集' }]} />
-      <h1>写っている子を編集</h1>
-      <form method="post" action={`/me/photos/${photo.id}/seals`} class="card form">
+    <Layout title="写っているアザラシを編集" user={user} nav="me" scripts={['/js/photo-tags.js']}>
+      <Breadcrumb items={[{ label: 'トップ', href: '/' }, { label: 'マイページ', href: '/me' }, { label: '写っているアザラシを編集' }]} />
+      <h1>写っているアザラシを編集</h1>
+      <form method="post" action={`/me/photos/${photo.id}/seals`} class="card form" data-photo-tags-form={JSON.stringify(groups)}>
         <img src={photoUrl(photo.id, 'thumb')} alt={`${photo.facility_name}で撮影された写真`} width={400} height={400} style="max-width:240px;height:auto;border-radius:8px" />
         <p class="small muted" style="margin:0">{photo.visited_on} {photo.facility_name}</p>
-        {options.length === 0 ? (
-          <p class="small muted" style="margin:0">この訪問の日にいた子の登録がありません。</p>
+        {/* スクリプトが動くときは、投稿の画面と同じチップに置き換える */}
+        <div class="stack" style="gap:6px" data-photo-tags hidden></div>
+        <div class="stack" data-photo-tags-fallback>
+        {groups.length === 0 ? (
+          <p class="small muted" style="margin:0">この施設の種の登録がありません。</p>
         ) : (
-          <fieldset class="stack" style="border:0;padding:0;margin:0">
-            <legend>写っている子</legend>
-            {options.map((s) => (
-              <label class="check">
-                <input type="checkbox" name="seal_id" value={String(s.id)} checked={taggedIds.has(s.id)} />
-                {s.name}
-              </label>
-            ))}
-          </fieldset>
+          <>
+            <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px">
+              <legend style="font-weight:700">写っている種</legend>
+              {groups.map((g) => (
+                <label class="check">
+                  <input type="checkbox" name="species_id" value={String(g.id)} checked={taggedSpeciesIds.has(g.id) || g.seals.some((s) => taggedIds.has(s.id))} />
+                  <SpeciesIcon slug={g.slug} size={24} />{g.name_ja}
+                </label>
+              ))}
+            </fieldset>
+            <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px">
+              <legend style="font-weight:700">写っている子（分かれば）</legend>
+              {seals.length === 0 ? (
+                <p class="small muted" style="margin:0">この訪問の日にいた子の登録がありません。</p>
+              ) : (
+                groups.flatMap((g) =>
+                  g.seals.map((s) => (
+                    <label class="check">
+                      <input type="checkbox" name="seal_id" value={String(s.id)} checked={taggedIds.has(s.id)} />
+                      <SpeciesIcon slug={g.slug} size={24} name={g.name_ja} />{s.name}
+                    </label>
+                  )),
+                )
+              )}
+            </fieldset>
+          </>
         )}
-        <span class="small muted">写っている子が分からなければ、チェックを外したままで構いません。</span>
+        </div>
+        <span class="small muted">種だけでも種のページに載ります。子を選ぶと、その子のページにも載ります。</span>
         <div class="tags" style="align-items:center;gap:12px">
           <button class="btn" type="submit">保存</button>
           <a href="/me">キャンセル</a>
@@ -789,19 +817,15 @@ meRoutes.get('/me/photos/:id/edit', async (c) => {
   )
 })
 
-/** 写っている子を、送られてきた個体でまるごと置き換える */
+/** 写っている子と種を、送られてきたものでまるごと置き換える */
 meRoutes.post('/me/photos/:id/seals', async (c) => {
   const db = c.env.DB
   const user = currentUser(c)
   const photo = await q.getPhoto(db, c.req.param('id'))
   if (!photo || photo.user_id !== user.id) return c.notFound()
   const form = await c.req.parseBody({ all: true })
-  const raw = form.seal_id
-  const ids = [...new Set((Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map(Number).filter(Number.isInteger))].slice(0, 20)
-  await db.batch([
-    db.prepare('DELETE FROM photo_seals WHERE photo_id = ?').bind(photo.id),
-    ...ids.map((sealId) => db.prepare('INSERT OR IGNORE INTO photo_seals (photo_id, seal_id) SELECT ?, id FROM seals WHERE id = ?').bind(photo.id, sealId)),
-  ])
+  const ids = (raw: unknown) => idList((Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).join(','))
+  await db.batch(q.replacePhotoTags(db, photo.id, ids(form.seal_id), ids(form.species_id)))
   return c.redirect('/me')
 })
 

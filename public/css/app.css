@@ -44,6 +44,7 @@ h2 { font-size: 22px; }
 /* 見出しに添える件数は「10」と「件」の間で折り返さない */
 :is(h1, h2) > .small { white-space: nowrap; }
 img { max-width: 100%; display: block; }
+[hidden] { display: none !important; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* header */
