@@ -159,6 +159,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .seal-card .species-icon { position: absolute; right: -6px; bottom: 0; width: 36%; height: auto; border-radius: 50%; background: var(--surface); border: 2px solid var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); }
 .seal-card { position: relative; }
 .seal-card.dead { --sex: var(--dead); --sex-soft: var(--dead-soft); }
+.seal-card.facility { --sex: var(--accent); --sex-soft: var(--accent-soft); }
 .seal-card .ribbon { position: absolute; left: -30px; top: 14px; z-index: 2; width: 120px; padding: 3px 0; transform: rotate(-45deg); background: var(--warm); color: #fff; font-size: 12px; font-weight: 700; text-align: center; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
 .seal-card .body { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 14px; }
 .seal-card .name { font-family: 'Zen Maru Gothic', sans-serif; font-weight: 700; font-size: 18px; }

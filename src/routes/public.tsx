@@ -4,7 +4,7 @@ import { ageLabel, formatPartialDate, todayJst, yearMonthLabel } from '../lib/da
 import { BIRTH_ORIGIN, END_REASON, FACILITY_KIND, FACILITY_STATUS, SEX, SEX_MARK, START_REASON } from '../lib/labels'
 import { prefectureName, REGIONS } from '../lib/prefectures'
 import * as q from '../lib/queries'
-import { Avatar, Breadcrumb, FacilityCard, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, NewsList, NewsNote, PhotoGrid, PhotoStrip, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
+import { Avatar, Breadcrumb, FacilityCard, FacilityTile, FavoriteButton, joinLabels, LOGIN_LABEL, LoginNote, loginHref, NewsList, NewsNote, PhotoGrid, PhotoStrip, SealCard, SpeciesIcon, sealCountLabel, speciesIconUrl } from '../views/components'
 import { canonicalUrl, excerpt, Layout, mapsConfig } from '../views/layout'
 
 /** プライバシーポリシーに載せる問い合わせ先 */
@@ -71,24 +71,17 @@ publicRoutes.get('/', async (c) => {
         </section>
       )}
 
-      <section class="card" aria-labelledby="recent-h">
+      <section class="stack" aria-labelledby="recent-h">
         <h2 id="recent-h">最近更新されたページ</h2>
         {recent.length === 0 ? (
           <p class="muted">まだ登録がありません。</p>
         ) : (
-          <ul class="list">
-            {recent.map((r) => (
-              <li class="with-icon">
-                {r.kind === 'seal' ? <SpeciesIcon slug={r.sp_slug} size={32} /> : <img class="sp-icon" src="/img/facility.svg" alt="" width={32} height={32} />}
-                <span>
-                <a href={r.url}>{r.name}</a>
-                <div class="small muted">
-                  {r.kind === 'facility' ? '施設' : r.sub} ・ {r.updated_at.slice(0, 10)}
-                </div>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div class="grid" style="--min:160px">
+            {recent.map((r) => {
+              const extra = `${r.updated_at.slice(0, 10)} 更新`
+              return r.kind === 'seal' ? <SealCard seal={r.seal} today={today} extra={extra} /> : <FacilityTile facility={r.facility} extra={extra} />
+            })}
+          </div>
         )}
       </section>
 
