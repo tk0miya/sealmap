@@ -2,6 +2,12 @@
   "name": "sealmap",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "imports": {
+    "#/*": "./src/*"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy --minify",
@@ -13,14 +19,19 @@
     "news:check": "node scripts/news.ts check",
     "news:sync:local": "node scripts/news.ts sync --local",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "ci": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
     "hono": "^4.13.23"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@cloudflare/vitest-plugin": "^1.10.0",
     "@cloudflare/workers-types": "^5.20261129.1",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.0"

@@ -1,15 +1,22 @@
 {
+  // テンプレートの設定をもとに、Cloudflare Workers 向けに変えている。
+  // Worker は wrangler がバンドルし、tsc は型検査だけを行う（出力しない）ので、モジュール解決は Bundler、
+  // 型は Node ではなく Workers のものを使う。Node で動かすスクリプトは scripts/tsconfig.json で検査する
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
+    "esModuleInterop": true,
     "skipLibCheck": true,
     "lib": ["ES2022"],
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx",
     "noEmit": true
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist"]
 }

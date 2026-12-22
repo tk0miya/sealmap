@@ -43,8 +43,8 @@ npm run news:sync:local -- 2026  # 指定した年を必ず入れ直す
 ## テスト
 
 ```bash
-npm test
-npm run typecheck
+npm run ci        # lint・型検査・テストをまとめて実行する（CI と同じ）
+npm run lint:fix  # フォーマットと lint の自動修正
 ```
 
 ## デプロイ
