@@ -31,7 +31,7 @@ Google OAuth のクライアントには、次を設定する。
 
 ## ニュース
 
-ニュースは `news/<年>.jsonl` に書き、PR がマージされると、デプロイのときに変わった年の分が D1 に反映される（`docs/decisions.md`）。候補の収集は Claude Code のスキル（`.claude/skills/collect-news/SKILL.md`）で行う。
+ニュースは `news/<年>.jsonl` に書き、PR がマージされると、デプロイのときに変わった年の分が D1 に反映される（`docs/decisions.md`）。ニュースの収集は Claude Code のスキル（`.claude/skills/collect-news/SKILL.md`）で行い、スキルが出す PR は CI が通ると自動でマージされる。
 
 ```bash
 npm run news:check               # ファイルを検査する（本番のサイトに施設・個体・種があるかも確かめる）
