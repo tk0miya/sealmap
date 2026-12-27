@@ -111,9 +111,9 @@
 
   const refreshCandidates = async () => {
     const radio = form.querySelector("input[name=visit_id]:checked");
-    newVisit.hidden = !radio || radio.value !== "new";
+    newVisit.hidden = radio?.value !== "new";
     const v = selectedVisit();
-    if (!v || !v.facility || !v.on) return;
+    if (!v?.facility || !v.on) return;
     const res = await fetch(
       `/me/api/photo-tags?facility=${encodeURIComponent(v.facility)}&on=${encodeURIComponent(v.on)}`,
     );
@@ -220,7 +220,7 @@
         await sleep(pollMs);
         if (waiting !== pick) return null;
         const res = await fetch(`/me/google-photos/status?pick=${pick}`).catch(() => null);
-        if (!res || !res.ok) continue;
+        if (!res?.ok) continue;
         const json = await res.json();
         if (json.status === "ready") return json.items;
         if (json.status === "expired") throw new Error("Google フォトとの接続が切れました。もう一度選んでください。");

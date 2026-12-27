@@ -57,15 +57,12 @@ h1 {
 h2 {
   font-size: 22px;
 }
-/* 見出しに添える件数は「10」と「件」の間で折り返さない */
-:is(h1, h2) > .small {
-  white-space: nowrap;
-}
 img {
   max-width: 100%;
   display: block;
 }
 [hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: display を指定した要素でも hidden 属性で確実に隠すため */
   display: none !important;
 }
 .visually-hidden {
@@ -219,6 +216,10 @@ main {
 .small {
   font-size: 13px;
 }
+/* 見出しに添える件数は「10」と「件」の間で折り返さない */
+:is(h1, h2) > .small {
+  white-space: nowrap;
+}
 .grid {
   display: grid;
   gap: 14px;
@@ -267,7 +268,7 @@ main {
   padding: 12px 0;
   border-top: 1px solid var(--line);
 }
-.list > li:first-child {
+.list > li:where(:first-child) {
   border-top: 0;
 }
 dl.facts {
@@ -430,7 +431,7 @@ label.check {
   min-height: 40px;
   font-size: 15px;
 }
-label.check input {
+.check input {
   width: 20px;
   height: 20px;
   accent-color: var(--accent);
@@ -544,7 +545,8 @@ label.check input {
 }
 .search-results a {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
+  align-items: center;
   gap: 12px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
@@ -602,7 +604,7 @@ label.check input {
   color: var(--muted);
   font-size: 12px;
 }
-.seal-card .pic img {
+.pic img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -611,7 +613,7 @@ label.check input {
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--border);
 }
-.seal-card .pic.no-photo img {
+.no-photo img {
   width: 82%;
   height: 82%;
   object-fit: contain;
@@ -920,10 +922,6 @@ html:has(dialog.lightbox[open]) {
   line-height: 1;
   cursor: pointer;
 }
-.lb-nav:hover:not(:disabled),
-.lb-close:hover {
-  background: rgba(255, 255, 255, 0.26);
-}
 .lb-nav:disabled {
   opacity: 0.25;
   cursor: default;
@@ -945,6 +943,10 @@ html:has(dialog.lightbox[open]) {
   top: 8px;
   right: 8px;
   font-size: 28px;
+}
+.lb-nav:hover:not(:disabled),
+.lb-close:hover {
+  background: rgba(255, 255, 255, 0.26);
 }
 .lb-bar {
   display: flex;
@@ -1014,7 +1016,7 @@ html:has(dialog.lightbox[open]) {
   text-align: center;
   font-size: 12px;
 }
-.family a strong {
+.family strong {
   font-size: 16px;
 }
 .family a.self {
@@ -1197,9 +1199,6 @@ tr.done td {
 .icon-chip .sp-icon {
   background: #fff;
 }
-.hero .icon-chip .sp-icon {
-  box-shadow: 0 0 0 1px #3e6680;
-}
 .species-tile {
   align-items: center;
   text-align: center;
@@ -1207,6 +1206,12 @@ tr.done td {
 }
 .species-tile .sp-icon {
   margin-bottom: 4px;
+}
+.family a .sp-icon {
+  margin-bottom: 2px;
+}
+.hero .icon-chip .sp-icon {
+  box-shadow: 0 0 0 1px #3e6680;
 }
 .species-tile.unmet {
   background: var(--bg);
@@ -1282,15 +1287,8 @@ tr.done td {
   filter: grayscale(0.6);
   opacity: 0.8;
 }
-.family a .sp-icon {
-  margin-bottom: 2px;
-}
 .family a.self .sp-icon {
   box-shadow: 0 0 0 2px #fff;
-}
-.search-results a {
-  justify-content: flex-start;
-  align-items: center;
 }
 .search-results .label {
   display: flex;

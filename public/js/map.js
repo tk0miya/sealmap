@@ -76,7 +76,7 @@
   const facilityCard = (f) => {
     const a = document.createElement("a");
     a.className = "facility-card";
-    a.href = "/facilities/" + f.slug;
+    a.href = `/facilities/${f.slug}`;
     const head = document.createElement("span");
     head.className = "head-row";
     const name = document.createElement("span");
@@ -155,7 +155,7 @@
       marker.addListener("click", () => {
         const title = document.createElement("a");
         title.className = "map-info-title";
-        title.href = "/facilities/" + f.slug;
+        title.href = `/facilities/${f.slug}`;
         title.textContent = f.name;
         info.setHeaderContent(title);
         info.setContent(body);
@@ -197,7 +197,7 @@
             map,
             f,
             n ? facePinEl(iconOf(f), { badge: String(n), badgeClass: "warm" }) : unvisitedEl(),
-            infoBody(n ? n + "回訪問" : "まだ行っていません"),
+            infoBody(n ? `${n}回訪問` : "まだ行っていません"),
             // 訪問済みは未訪問より常に手前に出す。よく行った施設ほど手前
             n ? 1000 + n : 0,
           );

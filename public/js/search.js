@@ -12,7 +12,7 @@
   const load = async () => {
     if (!index) {
       const res = await fetch("/api/search-index.json");
-      index = (await res.json()).map((e) => ({ ...e, key: normalize(e.name) + " " + normalize(e.kana || "") }));
+      index = (await res.json()).map((e) => ({ ...e, key: `${normalize(e.name)} ${normalize(e.kana || "")}` }));
     }
     return index;
   };
@@ -27,7 +27,7 @@
         name.textContent = e.name;
         const sub = document.createElement("span");
         sub.className = "small muted";
-        sub.textContent = (e.t === "f" ? "施設" : "個体") + (e.sub ? " ・ " + e.sub : "");
+        sub.textContent = (e.t === "f" ? "施設" : "個体") + (e.sub ? ` ・ ${e.sub}` : "");
         // 個体は種のアイコン、施設は施設のアイコン
         const icon = document.createElement("img");
         icon.className = "sp-icon";
@@ -63,7 +63,7 @@
     if (isPage) {
       form.addEventListener("submit", (e) => {
         e.preventDefault();
-        history.replaceState(null, "", "?q=" + encodeURIComponent(input.value));
+        history.replaceState(null, "", `?q=${encodeURIComponent(input.value)}`);
         run();
       });
       run();

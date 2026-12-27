@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { must } from "../src/lib/must";
 import { getSeal, metSpeciesOf } from "../src/lib/queries";
 import { photoKey } from "../src/routes/public";
 import { get, login, ORIGIN, post, seed } from "./helpers";
@@ -163,7 +164,10 @@ describe("公開ページ", () => {
     const list = await (await get("/api/facilities.json")).json<
       { slug: string; count: number; species: { slug: string }[] }[]
     >();
-    const ryuhyo = list.find((f) => f.slug === "ryuhyo")!;
+    const ryuhyo = must(
+      list.find((f) => f.slug === "ryuhyo"),
+      "ryuhyo",
+    );
     expect(ryuhyo.count).toBe(3);
     expect(ryuhyo.species.map((s) => s.slug)).toEqual(["spotted-seal"]);
   });
@@ -243,7 +247,7 @@ describe("ログインと権限", () => {
 
   it("Google ログインは state と nonce を付けて送り出す", async () => {
     const res = await get("/auth/login?next=/seals/3");
-    const url = new URL(res.headers.get("location")!);
+    const url = new URL(must(res.headers.get("location"), "location"));
     expect(url.host).toBe("accounts.google.com");
     expect(url.searchParams.get("state")).toBeTruthy();
     expect(url.searchParams.get("nonce")).toBeTruthy();
@@ -382,7 +386,7 @@ describe("訪問記録と訪問レポート", () => {
     await post("/me/visits", { facility_id: "2", visited_on: "2021-06-01" }, cookie);
     await post("/me/visits", { facility_id: "3", visited_on: "2024-01-10" }, cookie);
     const met = await metSpeciesOf(env.DB, id);
-    expect([...met.keys()].sort()).toEqual([1, 2]);
+    expect([...met.keys()].sort((a, b) => a - b)).toEqual([1, 2]);
   });
 
   it("アザラシ図鑑は個体が未登録でも、施設が飼育している種を数える", async () => {
@@ -572,7 +576,7 @@ describe("写真の投稿", () => {
     const visit = await env.DB.prepare("SELECT facility_id, visited_on FROM visits WHERE user_id = ?").bind(id).first();
     expect(visit).toEqual({ facility_id: 1, visited_on: "2026-11-23" });
     const obj = await env.PHOTOS.get(photoKey(ids[0], "full"));
-    const bytes = new Uint8Array(await obj!.arrayBuffer());
+    const bytes = new Uint8Array(await must(obj, "写真").arrayBuffer());
     expect(new TextDecoder().decode(bytes)).not.toContain("secret location");
     // 写っている子として登録され、個体ページに載る
     const sealPage = await (await get("/seals/3")).text();
@@ -650,12 +654,16 @@ describe("写真の投稿", () => {
     expect(top).toContain('src="/js/lightbox.js"');
 
     // みぞれ（seal 3）の種のページには載るが、個体を付けていない写真は種が分からないので載せない
-    const slug = (await env.DB.prepare(
-      "SELECT sp.slug FROM seals s JOIN species sp ON sp.id = s.species_id WHERE s.id = 3",
-    ).first<string>("slug"))!;
-    const otherSlug = (await env.DB.prepare("SELECT slug FROM species WHERE slug <> ? LIMIT 1")
-      .bind(slug)
-      .first<string>("slug"))!;
+    const slug = must(
+      await env.DB.prepare(
+        "SELECT sp.slug FROM seals s JOIN species sp ON sp.id = s.species_id WHERE s.id = 3",
+      ).first<string>("slug"),
+      "slug",
+    );
+    const otherSlug = must(
+      await env.DB.prepare("SELECT slug FROM species WHERE slug <> ? LIMIT 1").bind(slug).first<string>("slug"),
+      "slug",
+    );
     const page = await (await get(`/species/${slug}`)).text();
     expect(page).toContain(`/photos/${tagged}/thumb`);
     expect(page).not.toContain(`/photos/${untagged}/thumb`);
@@ -692,7 +700,7 @@ describe("写真の投稿", () => {
           .all<{ species_id: number }>()
       ).results.map((r) => r.species_id);
     const slugOf = async (speciesId: number) =>
-      (await env.DB.prepare("SELECT slug FROM species WHERE id = ?").bind(speciesId).first<string>("slug"))!;
+      must(await env.DB.prepare("SELECT slug FROM species WHERE id = ?").bind(speciesId).first<string>("slug"), "slug");
 
     // 個体が未登録のかもめ浜（施設 4）でも、飼育している種は候補に出る
     const options = await (await get("/me/api/photo-tags?facility=4&on=2026-11-01", owner.cookie)).json<
@@ -954,9 +962,10 @@ describe("個体の登録提案", () => {
     const page = await (await get(`/admin/proposals/${pid}`, admin.cookie)).text();
     expect(page).toContain("提案した人");
     // 承認待ちがあれば、管理メニューに件数を出す
-    const pending = await env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM seal_proposals WHERE status = 'pending'`,
-    ).first<number>("n");
+    const pending = must(
+      await env.DB.prepare(`SELECT COUNT(*) AS n FROM seal_proposals WHERE status = 'pending'`).first<number>("n"),
+      "承認待ちの件数",
+    );
     expect(page).toContain(
       `<span class="nav-badge"><span class="visually-hidden">承認待ち </span>${pending}<span class="visually-hidden"> 件</span></span>`,
     );
@@ -1011,9 +1020,9 @@ describe("個体の登録提案", () => {
 
     // 承認するとバッジの件数が減り、処理済みの提案の行はグレーアウトする
     const list = await (await get("/admin/proposals", admin.cookie)).text();
-    if (pending! > 1)
+    if (pending > 1)
       expect(list).toContain(
-        `<span class="visually-hidden">承認待ち </span>${pending! - 1}<span class="visually-hidden"> 件</span>`,
+        `<span class="visually-hidden">承認待ち </span>${pending - 1}<span class="visually-hidden"> 件</span>`,
       );
     else expect(list).not.toContain('class="nav-badge"');
     expect(list).toContain('<tr class="done">');
