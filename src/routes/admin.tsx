@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import type { Child } from "hono/jsx";
 import type { AppEnv } from "../env";
-import { requireAdmin } from "../lib/auth";
+import { currentUser, requireAdmin } from "../lib/auth";
 import { formatPartialDate, periodsOverlap, todayJst } from "../lib/dates";
 import { FormError, oneOf, optionalInt, optionalNumber, partialDate, slug, text } from "../lib/form";
 import {
@@ -13,6 +13,7 @@ import {
   SEX,
   START_REASON,
 } from "../lib/labels";
+import { must } from "../lib/must";
 import { PREFECTURES } from "../lib/prefectures";
 import * as q from "../lib/queries";
 import { photoUrl } from "../views/components";
@@ -423,7 +424,7 @@ function readFacility(form: Form) {
   const lat = optionalNumber(form, "lat", "緯度");
   const lng = optionalNumber(form, "lng", "経度");
   if ((lat === null) !== (lng === null)) throw new FormError("緯度と経度は両方入力してください");
-  if (lat !== null && (lat < 20 || lat > 46 || lng! < 122 || lng! > 154))
+  if (lat !== null && lng !== null && (lat < 20 || lat > 46 || lng < 122 || lng > 154))
     throw new FormError("緯度経度が日本の範囲外です");
   const url = text(form, "official_url", { max: 500 });
   if (url && !/^https?:\/\//.test(url)) throw new FormError("公式サイトは http(s):// から入力してください");
@@ -510,7 +511,7 @@ adminRoutes.post("/admin/facilities/new", (c) =>
       )
         .bind(...readFacility(form))
         .first<number>("id");
-      await saveFacilitySpecies(c.env.DB, id!, readSpeciesIds(form));
+      await saveFacilitySpecies(c.env.DB, must(id, "追加した施設の ID"), readSpeciesIds(form));
       return c.redirect("/admin/facilities");
     },
     (form, error) =>
@@ -1433,7 +1434,7 @@ adminRoutes.get("/admin/users", async (c) => {
     photos: number;
     comments: number;
   }>();
-  const me = c.get("user")!;
+  const me = currentUser(c);
   return c.html(
     <Shell c={c} title="ユーザー" section="users">
       <p class="small muted" style="margin:0">
@@ -1482,7 +1483,7 @@ adminRoutes.get("/admin/users", async (c) => {
 
 adminRoutes.post("/admin/users/:id{[0-9]+}/ban", async (c) => {
   const id = Number(c.req.param("id"));
-  if (id === c.get("user")!.id) return c.text("自分自身は停止できません", 400);
+  if (id === currentUser(c).id) return c.text("自分自身は停止できません", 400);
   const form = await c.req.parseBody();
   const ban = form.ban === "1";
   const db = c.env.DB;

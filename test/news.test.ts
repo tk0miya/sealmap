@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { must } from "../src/lib/must";
 import { type NewsItem, newsSyncSql, parseNewsFiles, yearsToSync } from "../src/lib/news";
 import { get, seed } from "./helpers";
 
@@ -16,7 +17,7 @@ const item = (over: Partial<NewsItem> = {}): NewsItem => ({
   ...over,
 });
 
-const lines = (...items: unknown[]) => items.map((i) => JSON.stringify(i)).join("\n") + "\n";
+const lines = (...items: unknown[]) => `${items.map((i) => JSON.stringify(i)).join("\n")}\n`;
 
 /** 生成した SQL を 1 行 1 文として、まとめて実行する */
 async function sync(years: number[], files: { year: number; items: NewsItem[] }[]) {
@@ -129,7 +130,9 @@ describe("ニュースの D1 への反映", () => {
     );
     const n = await env.DB.prepare("SELECT id, title FROM news").first<{ id: number; title: string }>();
     expect(n?.title).toBe("北のみさき海洋館でゴマフアザラシの赤ちゃんが誕生");
-    expect(await env.DB.prepare("SELECT seal_id FROM news_seals WHERE news_id = ?").bind(n!.id).all()).toMatchObject({
+    expect(
+      await env.DB.prepare("SELECT seal_id FROM news_seals WHERE news_id = ?").bind(must(n, "ニュース").id).all(),
+    ).toMatchObject({
       results: [{ seal_id: 3 }],
     });
     expect(await env.DB.prepare("SELECT count(*) AS c FROM news_facilities").first("c")).toBe(1);

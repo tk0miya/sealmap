@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { sha256 } from "../src/lib/auth";
+import { must } from "../src/lib/must";
 
 export const ORIGIN = "https://sealmap.test";
 
@@ -53,13 +54,21 @@ export async function login(
 ): Promise<{ id: number; publicId: string; cookie: string }> {
   userSeq += 1;
   const sub = `sub-${crypto.randomUUID()}`;
-  const id = (await env.DB.prepare("INSERT INTO users (google_sub, display_name, role) VALUES (?, ?, ?) RETURNING id")
-    .bind(sub, opts.displayName === undefined ? `ユーザー${userSeq}` : opts.displayName, opts.admin ? "admin" : "user")
-    .first<number>("id"))!;
+  const id = must(
+    await env.DB.prepare("INSERT INTO users (google_sub, display_name, role) VALUES (?, ?, ?) RETURNING id")
+      .bind(
+        sub,
+        opts.displayName === undefined ? `ユーザー${userSeq}` : opts.displayName,
+        opts.admin ? "admin" : "user",
+      )
+      .first<number>("id"),
+    "id",
+  );
   // 公開用の ID はデータベースのトリガーが発行する
-  const publicId = (await env.DB.prepare("SELECT public_id FROM users WHERE id = ?")
-    .bind(id)
-    .first<string>("public_id"))!;
+  const publicId = must(
+    await env.DB.prepare("SELECT public_id FROM users WHERE id = ?").bind(id).first<string>("public_id"),
+    "public_id",
+  );
   const token = `token-${crypto.randomUUID()}`;
   await env.DB.prepare(
     `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', '+1 day'))`,

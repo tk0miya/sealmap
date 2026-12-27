@@ -189,5 +189,5 @@ export function newsSyncSql(years: number[], items: Map<number, NewsItem[]>, has
       }
     }
   }
-  return lines.join("\n") + "\n";
+  return `${lines.join("\n")}\n`;
 }

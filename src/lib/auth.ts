@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, CurrentUser } from "../env";
+import { must } from "./must";
 
 const SESSION_COOKIE = "sid";
 const STATE_COOKIE = "oauth_state";
@@ -176,7 +177,7 @@ export async function upsertUser(db: D1Database, googleSub: string, isAdmin: boo
     .prepare("INSERT INTO users (google_sub, role) VALUES (?, ?) RETURNING id")
     .bind(googleSub, isAdmin ? "admin" : "user")
     .first<number>("id");
-  return row!;
+  return must(row, "登録したユーザーの ID");
 }
 
 export async function startSession(c: Context<AppEnv>, userId: number): Promise<void> {
@@ -206,7 +207,7 @@ export async function logout(c: Context<AppEnv>): Promise<void> {
 /** ログイン後などの戻り先は同じサイト内のパスに限る */
 export function safeNext(next: string | undefined, fallback = "/me"): string {
   // ブラウザは「/\」を「//」と同じに扱うので、これも外のサイトとみなす
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
+  if (!next?.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   return next;
 }
 
@@ -214,6 +215,7 @@ function profileSetupUrl(next: string): string {
   return next === "/me" ? "/me/profile" : `/me/profile?next=${encodeURIComponent(next)}`;
 }
 
+/** requireUser か requireAdmin を通ったルートで使う */
 export function currentUser(c: Context<AppEnv>): CurrentUser {
-  return c.get("user")!;
+  return must(c.get("user"), "ログイン中のユーザー");
 }

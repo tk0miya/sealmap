@@ -224,7 +224,7 @@ export async function listSeals(db: D1Database, filter: SealFilter = {}): Promis
       : filter.sort === "old"
         ? "s.birth_date IS NULL, s.birth_date ASC"
         : "s.name_kana, s.name";
-  const sql = `${SEAL_SUMMARY_SQL} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order}, s.id`;
+  const sql = `${SEAL_SUMMARY_SQL} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order}, s.id`;
   const { results } = await db
     .prepare(sql)
     .bind(...binds)
@@ -398,7 +398,7 @@ export async function visitsOf(db: D1Database, userId: number, limit?: number): 
          FROM visits v JOIN facilities f ON f.id = v.facility_id
         WHERE v.user_id = ?
         ORDER BY v.visited_on DESC, v.id DESC
-        ${limit ? "LIMIT " + Number(limit) : ""}`,
+        ${limit ? `LIMIT ${Number(limit)}` : ""}`,
     )
     .bind(userId)
     .all<Visit>();

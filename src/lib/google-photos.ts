@@ -1,8 +1,9 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv } from "../env";
-import { decodeJwtPayload, randomToken } from "./auth";
+import { currentUser, decodeJwtPayload, randomToken } from "./auth";
 import { todayJst } from "./dates";
+import { must } from "./must";
 
 /**
  * Google Photos Picker API で、本人が Google フォトから選んだ写真を受け取る。
@@ -38,12 +39,12 @@ function readOwned(c: Context<AppEnv>, name: string): string | null {
   const raw = getCookie(c, name);
   if (!raw) return null;
   const dot = raw.indexOf(".");
-  if (dot < 0 || raw.slice(0, dot) !== String(c.get("user")!.id)) return null;
+  if (dot < 0 || raw.slice(0, dot) !== String(currentUser(c).id)) return null;
   return raw.slice(dot + 1);
 }
 
 function writeOwned(c: Context<AppEnv>, name: string, value: string, maxAge: number): void {
-  setCookie(c, name, `${c.get("user")!.id}.${value}`, cookieOpts(c, maxAge));
+  setCookie(c, name, `${currentUser(c).id}.${value}`, cookieOpts(c, maxAge));
 }
 
 function clearAll(c: Context): void {
@@ -141,9 +142,10 @@ export async function callback(c: Context<AppEnv>, maxItems: number): Promise<Re
 }
 
 async function googleSubOf(c: Context<AppEnv>): Promise<string> {
-  return (await c.env.DB.prepare("SELECT google_sub FROM users WHERE id = ?")
-    .bind(c.get("user")!.id)
-    .first<string>("google_sub"))!;
+  const sub = await c.env.DB.prepare("SELECT google_sub FROM users WHERE id = ?")
+    .bind(currentUser(c).id)
+    .first<string>("google_sub");
+  return must(sub, "ログイン中のユーザーの google_sub");
 }
 
 async function openPicker(c: Context<AppEnv>, token: string, pick: string, maxItems: number): Promise<Response | null> {
@@ -221,13 +223,15 @@ export async function status(c: Context<AppEnv>): Promise<Response> {
   }
   const items = await listPicked(token, sessionId);
   if (!items) return c.json({ status: "expired" });
-  const photos = items.filter((i) => i.type !== "VIDEO" && i.mediaFile);
+  const photos = items.flatMap((i) =>
+    i.type !== "VIDEO" && i.mediaFile ? [{ baseUrl: i.mediaFile.baseUrl, createTime: i.createTime }] : [],
+  );
   return c.json({
     status: "ready",
     items: await Promise.all(
       photos.map(async (i) => ({
-        ref: i.mediaFile!.baseUrl,
-        sig: await sign(signKey, i.mediaFile!.baseUrl),
+        ref: i.baseUrl,
+        sig: await sign(signKey, i.baseUrl),
         takenOn: createTimeToJstDate(i.createTime),
       })),
     ),
@@ -251,7 +255,7 @@ async function sign(signKey: string, ref: string): Promise<string> {
 
 async function verify(signKey: string, ref: string, sig: string): Promise<boolean> {
   if (!/^[0-9a-f]{64}$/.test(sig)) return false;
-  const bytes = Uint8Array.from(sig.match(/../g)!, (h) => parseInt(h, 16));
+  const bytes = Uint8Array.from(sig.match(/../g) ?? [], (h) => parseInt(h, 16));
   return crypto.subtle.verify("HMAC", await hmacKey(signKey), bytes, new TextEncoder().encode(ref));
 }
 

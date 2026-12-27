@@ -12,8 +12,8 @@ export function parsePartialDate(s: string): { y: number; m?: number; d?: number
   const mo = m[2] ? Number(m[2]) : undefined;
   const d = m[3] ? Number(m[3]) : undefined;
   if (mo !== undefined && (mo < 1 || mo > 12)) return null;
-  if (d !== undefined) {
-    const last = new Date(Date.UTC(y, mo!, 0)).getUTCDate();
+  if (mo !== undefined && d !== undefined) {
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     if (d < 1 || d > last) return null;
   }
   return { y, m: mo, d };

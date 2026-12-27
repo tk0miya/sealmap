@@ -6,6 +6,7 @@ import { stripJpegMetadata } from "../lib/exif";
 import { FormError, fullDate, oneOf, optionalInt, partialDate, text } from "../lib/form";
 import * as googlePhotos from "../lib/google-photos";
 import { PROPOSAL_BIRTH_ORIGINS, SEX } from "../lib/labels";
+import { must } from "../lib/must";
 import { prefectureName } from "../lib/prefectures";
 import * as q from "../lib/queries";
 import {
@@ -94,8 +95,9 @@ meRoutes.get("/me", async (c) => {
   const located = cards.filter((f) => f.lat !== null && f.lng !== null);
   const visitMap = JSON.stringify(Object.fromEntries(located.map((f) => [f.slug, counts.get(f.id) ?? 0])));
   const birthdays = seals
-    .filter((s) => !s.death_date && s.birth_date && s.birth_date.length === 10)
-    .map((s) => ({ seal: s, next: nextBirthday(s.birth_date!, today) }))
+    .flatMap((s) =>
+      !s.death_date && s.birth_date?.length === 10 ? [{ seal: s, next: nextBirthday(s.birth_date, today) }] : [],
+    )
     .sort((a, b) => (a.next < b.next ? -1 : 1));
 
   return c.html(
@@ -885,10 +887,11 @@ meRoutes.post("/me/photos", async (c) => {
       if (!facilityId || !(await db.prepare("SELECT id FROM facilities WHERE id = ?").bind(facilityId).first("id")))
         throw new FormError("施設を選んでください");
       if (visitedOn > todayJst()) throw new FormError("行った日に未来の日付は指定できません");
-      visitId = (await db
+      const newId = await db
         .prepare("INSERT INTO visits (user_id, facility_id, visited_on) VALUES (?, ?, ?) RETURNING id")
         .bind(user.id, facilityId, visitedOn)
-        .first<number>("id"))!;
+        .first<number>("id");
+      visitId = must(newId, "追加した訪問の ID");
     } else {
       const id = optionalInt(form, "visit_id");
       const visit = id ? await q.getVisit(db, id) : null;
@@ -1115,7 +1118,7 @@ const fv = (form: Form | undefined, key: string): string =>
 
 /** 提案を受け付ける施設。閉館した施設には提案できない */
 async function proposableFacility(c: Context<AppEnv>): Promise<q.Facility | null> {
-  const f = await q.getFacilityBySlug(c.env.DB, c.req.param("slug")!);
+  const f = await q.getFacilityBySlug(c.env.DB, must(c.req.param("slug"), "URL の slug"));
   return f && f.status !== "closed" ? f : null;
 }
 

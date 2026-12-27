@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTimeToJstDate, durationToMs, PICKER_SCOPE } from "../src/lib/google-photos";
+import { must } from "../src/lib/must";
 import { get, login, ORIGIN, post } from "./helpers";
 
 const PICK = "pick0123456789ab";
@@ -14,7 +15,10 @@ function idToken(sub: string): string {
 }
 
 async function googleSubOf(userId: number): Promise<string> {
-  return (await env.DB.prepare("SELECT google_sub FROM users WHERE id = ?").bind(userId).first<string>("google_sub"))!;
+  return must(
+    await env.DB.prepare("SELECT google_sub FROM users WHERE id = ?").bind(userId).first<string>("google_sub"),
+    "google_sub",
+  );
 }
 
 /** Google の API への問い合わせを差し替える。呼ばれた URL を記録する */
@@ -82,8 +86,8 @@ function cookiesOf(res: Response): string {
 /** 同意画面を経て、選択画面を開くところまで進める。そのときの Cookie を返す */
 async function connectAndConsent(cookie: string): Promise<string> {
   const start = await get(`/me/google-photos/connect?pick=${PICK}`, cookie);
-  const auth = new URL(start.headers.get("location")!);
-  grantedSub = auth.searchParams.get("login_hint")!;
+  const auth = new URL(must(start.headers.get("location"), "location"));
+  grantedSub = must(auth.searchParams.get("login_hint"), "login_hint");
   const back = await get(
     `/me/google-photos/callback?code=c1&state=${auth.searchParams.get("state")}`,
     `${cookie}; ${cookiesOf(start)}`,
@@ -106,7 +110,7 @@ describe("Google フォトから写真を選ぶ", () => {
     const { id, cookie } = await login();
     const res = await get(`/me/google-photos/connect?pick=${PICK}`, cookie);
     expect(res.status).toBe(302);
-    const url = new URL(res.headers.get("location")!);
+    const url = new URL(must(res.headers.get("location"), "location"));
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(url.searchParams.get("scope")).toBe(`openid ${PICKER_SCOPE}`);
     // アカウントの選択を省くため、ログイン中のアカウントを伝える
@@ -190,7 +194,7 @@ describe("Google フォトから写真を選ぶ", () => {
     stubGoogle({ scope: "openid" });
     const { cookie } = await login();
     const start = await get(`/me/google-photos/connect?pick=${PICK}`, cookie);
-    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    const state = new URL(must(start.headers.get("location"), "location")).searchParams.get("state");
     const back = await get(`/me/google-photos/callback?code=c1&state=${state}`, `${cookie}; ${cookiesOf(start)}`);
     expect(back.status).toBe(400);
     expect(back.headers.getSetCookie().some((c) => c.startsWith("gp_token=") && !c.startsWith("gp_token=;"))).toBe(
@@ -202,7 +206,7 @@ describe("Google フォトから写真を選ぶ", () => {
     stubGoogle({ sub: "someone-else" });
     const { cookie } = await login();
     const start = await get(`/me/google-photos/connect?pick=${PICK}`, cookie);
-    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    const state = new URL(must(start.headers.get("location"), "location")).searchParams.get("state");
     const back = await get(`/me/google-photos/callback?code=c1&state=${state}`, `${cookie}; ${cookiesOf(start)}`);
     expect(back.status).toBe(400);
     expect(await back.text()).toContain("sealmap にログインしている Google アカウントで許可してください");
