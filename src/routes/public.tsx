@@ -1351,7 +1351,7 @@ function featureCollection(places: Place[]) {
   };
 }
 
-/** 地図に出せる（緯度経度のある）施設。GeoJSON と旧形式の JSON で共通の項目を組み立てる */
+/** 地図に出せる（緯度経度のある）施設 */
 async function locatedFacilities(db: D1Database, baseUrl: string) {
   const cards = await q.facilityCards(db);
   return cards.flatMap((f) =>
@@ -1385,19 +1385,12 @@ publicRoutes.get("/api/facilities.geojson", async (c) => {
   return c.json(featureCollection(facilities), 200, GEOJSON_HEADERS);
 });
 
-/** GeoJSON にする前の形式。この URL をすでに読んでいる相手のために残している */
-publicRoutes.get("/api/facilities.json", async (c) => {
-  const facilities = await locatedFacilities(c.env.DB, c.req.url);
-  c.header("cache-control", MASTER_DATA_CACHE);
-  return c.json(facilities.map(({ lat, lng, properties }) => ({ ...properties, lat, lng })));
-});
-
 publicRoutes.get("/api/search-index.json", async (c) => {
   c.header("cache-control", MASTER_DATA_CACHE);
   return c.json(await q.searchIndex(c.env.DB));
 });
 
-/** 訪問した施設と、その訪問日・回数。GeoJSON と旧形式の JSON で共通の項目を組み立てる */
+/** 訪問した施設と、その訪問日・回数 */
 async function visitedFacilities(db: D1Database, userId: number, baseUrl: string) {
   const visits = await q.publicVisitsOf(db, userId);
   const facilities = new Map<
@@ -1459,19 +1452,6 @@ publicRoutes.get(`/users/:id{${PUBLIC_ID}}/visits.geojson`, async (c) => {
     200,
     GEOJSON_HEADERS,
   );
-});
-
-/** GeoJSON にする前の形式。利用者がすでに AI に渡した URL のために残している */
-publicRoutes.get(`/users/:id{${PUBLIC_ID}}/visits.json`, async (c) => {
-  const u = await q.publicUser(c.env.DB, c.req.param("id"));
-  if (!u) return c.json({ error: "not found" }, 404);
-  const facilities = await visitedFacilities(c.env.DB, u.id, c.req.url);
-  c.header("cache-control", USER_DATA_CACHE);
-  return c.json({
-    name: u.display_name,
-    url: new URL(`/users/${u.public_id}`, c.req.url).toString(),
-    facilities: facilities.map((f) => f.properties),
-  });
 });
 
 publicRoutes.get("/photos/:id/:size{full|thumb}", async (c) => {

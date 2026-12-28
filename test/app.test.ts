@@ -174,7 +174,7 @@ describe("公開ページ", () => {
     expect(ryuhyo.species.map((s) => s.slug)).toEqual(["spotted-seal"]);
   });
 
-  it("施設の一覧を GeoJSON で返し、旧形式の JSON と同じ施設・項目を含める", async () => {
+  it("施設の一覧を GeoJSON で返す。座標は経度・緯度の順にする", async () => {
     const res = await get("/api/facilities.geojson");
     expect(res.headers.get("content-type")).toContain("application/geo+json");
     const geojson = await res.json<{
@@ -191,14 +191,8 @@ describe("公開ページ", () => {
       expect(f.type).toBe("Feature");
       expect(f.geometry.type).toBe("Point");
     }
-    const legacy = await (await get("/api/facilities.json")).json();
-    expect(
-      geojson.features.map(({ geometry: { coordinates }, properties }) => ({
-        ...properties,
-        lng: coordinates[0],
-        lat: coordinates[1],
-      })),
-    ).toEqual(legacy);
+    const ryuhyo = geojson.features.find((f) => f.properties.slug === "ryuhyo");
+    expect(ryuhyo?.geometry.coordinates).toEqual([144.2, 43.9]);
   });
 });
 
@@ -509,44 +503,6 @@ describe("公開プロフィール", () => {
     expect(html).toContain(`<link rel="canonical" href="https://sealmap.test/users/${publicId}"/>`);
   });
 
-  it("訪問履歴を JSON で読める。施設ごとに訪問日とリンクを含め、メモと感想は含めない", async () => {
-    const { publicId, cookie } = await login({ displayName: "あざらし好き" });
-    await post("/me/visits", { facility_id: "2", visited_on: "2026-09-01", memo: "ひみつのメモ" }, cookie);
-    await post("/me/visits", { facility_id: "2", visited_on: "2026-03-01" }, cookie);
-    await post("/me/visits", { facility_id: "3", visited_on: "2026-10-01", public_comment: "楽しかった" }, cookie);
-    const res = await get(`/users/${publicId}/visits.json`);
-    expect(res.status).toBe(200);
-    const body = await res.text();
-    expect(body).not.toContain("ひみつのメモ");
-    expect(body).not.toContain("楽しかった");
-    expect(JSON.parse(body)).toEqual({
-      name: "あざらし好き",
-      url: `https://sealmap.test/users/${publicId}`,
-      facilities: [
-        {
-          slug: "ryuhyo",
-          name: "流氷の丘水族館",
-          prefecture: "北海道",
-          address: "",
-          url: "https://sealmap.test/facilities/ryuhyo",
-          official_url: "",
-          visits: 2,
-          visited_on: ["2026-03-01", "2026-09-01"],
-        },
-        {
-          slug: "minato",
-          name: "みなとシーパーク",
-          prefecture: "神奈川県",
-          address: "",
-          url: "https://sealmap.test/facilities/minato",
-          official_url: "",
-          visits: 1,
-          visited_on: ["2026-10-01"],
-        },
-      ],
-    });
-  });
-
   it("訪問履歴を GeoJSON で読める。位置の分からない施設も含め、メモと感想は含めない", async () => {
     const { publicId, cookie } = await login({ displayName: "あざらし好き" });
     await env.DB.prepare(
@@ -620,7 +576,6 @@ describe("公開プロフィール", () => {
     const unnamed = await login({ displayName: null });
     for (const id of [banned.publicId, unnamed.publicId, crypto.randomUUID()]) {
       expect((await get(`/users/${id}`)).status).toBe(404);
-      expect((await get(`/users/${id}/visits.json`)).status).toBe(404);
       expect((await get(`/users/${id}/visits.geojson`)).status).toBe(404);
     }
   });
@@ -630,7 +585,6 @@ describe("公開プロフィール", () => {
     expect(publicId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect((await get(`/users/${publicId}`)).status).toBe(200);
     expect((await get(`/users/${id}`)).status).toBe(404);
-    expect((await get(`/users/${id}/visits.json`)).status).toBe(404);
     expect((await get(`/users/${id}/visits.geojson`)).status).toBe(404);
   });
 });
