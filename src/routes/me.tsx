@@ -88,7 +88,7 @@ meRoutes.get("/me", async (c) => {
   ]);
   const sharePrompt = aiPrompt(
     new URL(`/users/${user.publicId}/visits.json`, c.req.url).toString(),
-    new URL("/api/facilities.json", c.req.url).toString(),
+    new URL("/api/facilities.geojson", c.req.url).toString(),
   );
   const totalVisits = [...counts.values()].reduce((a, b) => a + b, 0);
   const visitedCount = counts.size;
@@ -368,7 +368,7 @@ function aiPrompt(visitedUrl: string, facilitiesUrl: string): string {
     "sealmap（国内でアザラシを公開している水族館・動物園のデータベース）に、私の訪問記録があります。",
     "",
     `- 私が訪問した施設と、訪問日・回数（住所・sealmap のページ・公式サイトのリンクつき）：${visitedUrl}`,
-    `- 全国の施設の一覧（住所・リンク・飼育している種・登録されている頭数・赤ちゃんの有無・閉館しているか）：${facilitiesUrl}`,
+    `- 全国の施設の一覧（GeoJSON。位置・住所・リンク・飼育している種・登録されている頭数・赤ちゃんの有無・閉館しているか）：${facilitiesUrl}`,
     "",
     "このあとの質問や依頼で、必要に応じて参照してください。",
   ].join("\n");

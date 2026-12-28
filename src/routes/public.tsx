@@ -1335,28 +1335,57 @@ publicRoutes.get("/privacy", (c) =>
 const MASTER_DATA_CACHE = "public, max-age=86400";
 const USER_DATA_CACHE = "public, max-age=600";
 
-publicRoutes.get("/api/facilities.json", async (c) => {
-  const cards = await q.facilityCards(c.env.DB);
+/** 地図に出せる（緯度経度のある）施設。GeoJSON と旧形式の JSON で共通の項目を組み立てる */
+async function locatedFacilities(db: D1Database, baseUrl: string) {
+  const cards = await q.facilityCards(db);
+  return cards.flatMap((f) =>
+    f.lat === null || f.lng === null
+      ? []
+      : [
+          {
+            lat: f.lat,
+            lng: f.lng,
+            properties: {
+              slug: f.slug,
+              name: f.name,
+              prefecture: f.prefecture,
+              region: f.region,
+              address: f.address,
+              url: new URL(`/facilities/${f.slug}`, baseUrl).toString(),
+              official_url: f.official_url,
+              count: f.count,
+              baby: f.baby,
+              species: f.species.map((sp) => ({ ...sp, icon: new URL(speciesIconUrl(sp.slug), baseUrl).toString() })),
+              closed: f.status === "closed",
+            },
+          },
+        ],
+  );
+}
+
+publicRoutes.get("/api/facilities.geojson", async (c) => {
+  const facilities = await locatedFacilities(c.env.DB, c.req.url);
   c.header("cache-control", MASTER_DATA_CACHE);
   return c.json(
-    cards
-      .filter((f) => f.lat !== null && f.lng !== null)
-      .map((f) => ({
-        slug: f.slug,
-        name: f.name,
-        prefecture: f.prefecture,
-        region: f.region,
-        address: f.address,
-        url: new URL(`/facilities/${f.slug}`, c.req.url).toString(),
-        official_url: f.official_url,
-        lat: f.lat,
-        lng: f.lng,
-        count: f.count,
-        baby: f.baby,
-        species: f.species.map((sp) => ({ ...sp, icon: new URL(speciesIconUrl(sp.slug), c.req.url).toString() })),
-        closed: f.status === "closed",
+    {
+      type: "FeatureCollection",
+      features: facilities.map(({ lat, lng, properties }) => ({
+        type: "Feature",
+        // GeoJSON の座標は経度・緯度の順
+        geometry: { type: "Point", coordinates: [lng, lat] },
+        properties,
       })),
+    },
+    200,
+    { "content-type": "application/geo+json" },
   );
+});
+
+/** GeoJSON にする前の形式。この URL をすでに読んでいる相手のために残している */
+publicRoutes.get("/api/facilities.json", async (c) => {
+  const facilities = await locatedFacilities(c.env.DB, c.req.url);
+  c.header("cache-control", MASTER_DATA_CACHE);
+  return c.json(facilities.map(({ lat, lng, properties }) => ({ ...properties, lat, lng })));
 });
 
 publicRoutes.get("/api/search-index.json", async (c) => {

@@ -53,7 +53,15 @@
   const facilityPinEl = (f) => facePinEl(iconOf(f), { badge: f.species.length > 1 ? `+${f.species.length - 1}` : "" });
 
   let facilitiesPromise = null;
-  const facilities = () => (facilitiesPromise ??= fetch("/api/facilities.json").then((r) => r.json()));
+  const facilities = () =>
+    (facilitiesPromise ??= fetch("/api/facilities.geojson")
+      .then((r) => r.json())
+      .then(({ features }) =>
+        features.map(({ geometry, properties }) => {
+          const [lng, lat] = geometry.coordinates;
+          return { ...properties, lat, lng };
+        }),
+      ));
 
   // 会える種のタグ（アイコン付き）。地図のピンには代表の種しか出ないので、吹き出しと一覧で全部を見せる
   const speciesTags = (f) => {
