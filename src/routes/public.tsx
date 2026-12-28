@@ -1335,28 +1335,61 @@ publicRoutes.get("/privacy", (c) =>
 const MASTER_DATA_CACHE = "public, max-age=86400";
 const USER_DATA_CACHE = "public, max-age=600";
 
-publicRoutes.get("/api/facilities.json", async (c) => {
-  const cards = await q.facilityCards(c.env.DB);
-  c.header("cache-control", MASTER_DATA_CACHE);
-  return c.json(
-    cards
-      .filter((f) => f.lat !== null && f.lng !== null)
-      .map((f) => ({
-        slug: f.slug,
-        name: f.name,
-        prefecture: f.prefecture,
-        region: f.region,
-        address: f.address,
-        url: new URL(`/facilities/${f.slug}`, c.req.url).toString(),
-        official_url: f.official_url,
-        lat: f.lat,
-        lng: f.lng,
-        count: f.count,
-        baby: f.baby,
-        species: f.species.map((sp) => ({ ...sp, icon: new URL(speciesIconUrl(sp.slug), c.req.url).toString() })),
-        closed: f.status === "closed",
-      })),
+const GEOJSON_HEADERS = { "content-type": "application/geo+json" };
+
+type Place = { lat: number | null; lng: number | null; properties: Record<string, unknown> };
+
+function featureCollection(places: Place[]) {
+  return {
+    type: "FeatureCollection",
+    features: places.map(({ lat, lng, properties }) => ({
+      type: "Feature",
+      // 座標は経度・緯度の順。位置が分からないものは、GeoJSON の決まりに従って null にする
+      geometry: lat === null || lng === null ? null : { type: "Point", coordinates: [lng, lat] },
+      properties,
+    })),
+  };
+}
+
+/** 地図に出せる（緯度経度のある）施設。GeoJSON と旧形式の JSON で共通の項目を組み立てる */
+async function locatedFacilities(db: D1Database, baseUrl: string) {
+  const cards = await q.facilityCards(db);
+  return cards.flatMap((f) =>
+    f.lat === null || f.lng === null
+      ? []
+      : [
+          {
+            lat: f.lat,
+            lng: f.lng,
+            properties: {
+              slug: f.slug,
+              name: f.name,
+              prefecture: f.prefecture,
+              region: f.region,
+              address: f.address,
+              url: new URL(`/facilities/${f.slug}`, baseUrl).toString(),
+              official_url: f.official_url,
+              count: f.count,
+              baby: f.baby,
+              species: f.species.map((sp) => ({ ...sp, icon: new URL(speciesIconUrl(sp.slug), baseUrl).toString() })),
+              closed: f.status === "closed",
+            },
+          },
+        ],
   );
+}
+
+publicRoutes.get("/api/facilities.geojson", async (c) => {
+  const facilities = await locatedFacilities(c.env.DB, c.req.url);
+  c.header("cache-control", MASTER_DATA_CACHE);
+  return c.json(featureCollection(facilities), 200, GEOJSON_HEADERS);
+});
+
+/** GeoJSON にする前の形式。この URL をすでに読んでいる相手のために残している */
+publicRoutes.get("/api/facilities.json", async (c) => {
+  const facilities = await locatedFacilities(c.env.DB, c.req.url);
+  c.header("cache-control", MASTER_DATA_CACHE);
+  return c.json(facilities.map(({ lat, lng, properties }) => ({ ...properties, lat, lng })));
 });
 
 publicRoutes.get("/api/search-index.json", async (c) => {
@@ -1364,23 +1397,24 @@ publicRoutes.get("/api/search-index.json", async (c) => {
   return c.json(await q.searchIndex(c.env.DB));
 });
 
-/** ユーザーの訪問履歴の JSON。AI などのツールに読ませる */
-publicRoutes.get(`/users/:id{${PUBLIC_ID}}/visits.json`, async (c) => {
-  const db = c.env.DB;
-  const u = await q.publicUser(db, c.req.param("id"));
-  if (!u) return c.json({ error: "not found" }, 404);
-  const visits = await q.publicVisitsOf(db, u.id);
+/** 訪問した施設と、その訪問日・回数。GeoJSON と旧形式の JSON で共通の項目を組み立てる */
+async function visitedFacilities(db: D1Database, userId: number, baseUrl: string) {
+  const visits = await q.publicVisitsOf(db, userId);
   const facilities = new Map<
     string,
     {
-      slug: string;
-      name: string;
-      prefecture: string;
-      address: string;
-      url: string;
-      official_url: string;
-      visits: number;
-      visited_on: string[];
+      lat: number | null;
+      lng: number | null;
+      properties: {
+        slug: string;
+        name: string;
+        prefecture: string;
+        address: string;
+        url: string;
+        official_url: string;
+        visits: number;
+        visited_on: string[];
+      };
     }
   >();
   // 古い訪問から並べる
@@ -1388,25 +1422,55 @@ publicRoutes.get(`/users/:id{${PUBLIC_ID}}/visits.json`, async (c) => {
     let f = facilities.get(v.facility_slug);
     if (!f) {
       f = {
-        slug: v.facility_slug,
-        name: v.facility_name,
-        prefecture: prefectureName(v.prefecture_code),
-        address: v.address,
-        url: new URL(`/facilities/${v.facility_slug}`, c.req.url).toString(),
-        official_url: v.official_url,
-        visits: 0,
-        visited_on: [],
+        lat: v.lat,
+        lng: v.lng,
+        properties: {
+          slug: v.facility_slug,
+          name: v.facility_name,
+          prefecture: prefectureName(v.prefecture_code),
+          address: v.address,
+          url: new URL(`/facilities/${v.facility_slug}`, baseUrl).toString(),
+          official_url: v.official_url,
+          visits: 0,
+          visited_on: [],
+        },
       };
       facilities.set(v.facility_slug, f);
     }
-    f.visits += 1;
-    f.visited_on.push(v.visited_on);
+    f.properties.visits += 1;
+    f.properties.visited_on.push(v.visited_on);
   }
+  return [...facilities.values()];
+}
+
+/** ユーザーの訪問履歴の GeoJSON。AI などのツールに読ませる */
+publicRoutes.get(`/users/:id{${PUBLIC_ID}}/visits.geojson`, async (c) => {
+  const u = await q.publicUser(c.env.DB, c.req.param("id"));
+  if (!u) return c.json({ error: "not found" }, 404);
+  const facilities = await visitedFacilities(c.env.DB, u.id, c.req.url);
+  c.header("cache-control", USER_DATA_CACHE);
+  return c.json(
+    {
+      ...featureCollection(facilities),
+      // だれの記録かを示す、GeoJSON にはない独自の項目
+      name: u.display_name,
+      url: new URL(`/users/${u.public_id}`, c.req.url).toString(),
+    },
+    200,
+    GEOJSON_HEADERS,
+  );
+});
+
+/** GeoJSON にする前の形式。利用者がすでに AI に渡した URL のために残している */
+publicRoutes.get(`/users/:id{${PUBLIC_ID}}/visits.json`, async (c) => {
+  const u = await q.publicUser(c.env.DB, c.req.param("id"));
+  if (!u) return c.json({ error: "not found" }, 404);
+  const facilities = await visitedFacilities(c.env.DB, u.id, c.req.url);
   c.header("cache-control", USER_DATA_CACHE);
   return c.json({
     name: u.display_name,
     url: new URL(`/users/${u.public_id}`, c.req.url).toString(),
-    facilities: [...facilities.values()],
+    facilities: facilities.map((f) => f.properties),
   });
 });
 

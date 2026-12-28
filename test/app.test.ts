@@ -149,8 +149,10 @@ describe("公開ページ", () => {
       `INSERT OR IGNORE INTO facilities (id, slug, name, prefecture_code, lat, lng, status) VALUES (9, 'old-aquarium', '閉館した水族館', 13, 35.6, 139.7, 'closed')`,
     ).run();
     expect(await (await get("/facilities")).text()).not.toContain("閉館した水族館");
-    const list = await (await get("/api/facilities.json")).json<{ slug: string; closed: boolean }[]>();
-    expect(list.find((f) => f.slug === "old-aquarium")?.closed).toBe(true);
+    const { features } = await (await get("/api/facilities.geojson")).json<{
+      features: { properties: { slug: string; closed: boolean } }[];
+    }>();
+    expect(features.find((f) => f.properties.slug === "old-aquarium")?.properties.closed).toBe(true);
     expect((await get("/facilities/old-aquarium")).status).toBe(200);
   });
 
@@ -160,16 +162,43 @@ describe("公開ページ", () => {
     expect(index.some((e) => e.t === "s" && e.url === "/seals/3")).toBe(true);
   });
 
-  it("地図用の JSON に種と頭数を含める", async () => {
-    const list = await (await get("/api/facilities.json")).json<
-      { slug: string; count: number; species: { slug: string }[] }[]
-    >();
+  it("施設の一覧の GeoJSON に種と頭数を含める", async () => {
+    const { features } = await (await get("/api/facilities.geojson")).json<{
+      features: { properties: { slug: string; count: number; species: { slug: string }[] } }[];
+    }>();
     const ryuhyo = must(
-      list.find((f) => f.slug === "ryuhyo"),
+      features.find((f) => f.properties.slug === "ryuhyo"),
       "ryuhyo",
-    );
+    ).properties;
     expect(ryuhyo.count).toBe(3);
     expect(ryuhyo.species.map((s) => s.slug)).toEqual(["spotted-seal"]);
+  });
+
+  it("施設の一覧を GeoJSON で返し、旧形式の JSON と同じ施設・項目を含める", async () => {
+    const res = await get("/api/facilities.geojson");
+    expect(res.headers.get("content-type")).toContain("application/geo+json");
+    const geojson = await res.json<{
+      type: string;
+      features: {
+        type: string;
+        geometry: { type: string; coordinates: [number, number] };
+        properties: Record<string, unknown>;
+      }[];
+    }>();
+    expect(geojson.type).toBe("FeatureCollection");
+    expect(geojson.features.length).toBeGreaterThan(0);
+    for (const f of geojson.features) {
+      expect(f.type).toBe("Feature");
+      expect(f.geometry.type).toBe("Point");
+    }
+    const legacy = await (await get("/api/facilities.json")).json();
+    expect(
+      geojson.features.map(({ geometry: { coordinates }, properties }) => ({
+        ...properties,
+        lng: coordinates[0],
+        lat: coordinates[1],
+      })),
+    ).toEqual(legacy);
   });
 });
 
@@ -518,12 +547,63 @@ describe("公開プロフィール", () => {
     });
   });
 
-  it("マイページの、AI に訪問した施設を教えるプロンプトに、訪問履歴の JSON と施設の一覧の URL が入る", async () => {
+  it("訪問履歴を GeoJSON で読める。位置の分からない施設も含め、メモと感想は含めない", async () => {
+    const { publicId, cookie } = await login({ displayName: "あざらし好き" });
+    await env.DB.prepare(
+      `INSERT INTO facilities (id, slug, name, name_kana, kind, prefecture_code) VALUES (91, 'no-location', '位置の分からない水族館', 'いちのわからないすいぞくかん', 'aquarium', 1)`,
+    ).run();
+    await post("/me/visits", { facility_id: "2", visited_on: "2026-09-01", memo: "ひみつのメモ" }, cookie);
+    await post("/me/visits", { facility_id: "2", visited_on: "2026-03-01" }, cookie);
+    await post("/me/visits", { facility_id: "91", visited_on: "2026-10-01", public_comment: "楽しかった" }, cookie);
+    const res = await get(`/users/${publicId}/visits.geojson`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/geo+json");
+    const body = await res.text();
+    expect(body).not.toContain("ひみつのメモ");
+    expect(body).not.toContain("楽しかった");
+    expect(JSON.parse(body)).toEqual({
+      type: "FeatureCollection",
+      name: "あざらし好き",
+      url: `https://sealmap.test/users/${publicId}`,
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [144.2, 43.9] },
+          properties: {
+            slug: "ryuhyo",
+            name: "流氷の丘水族館",
+            prefecture: "北海道",
+            address: "",
+            url: "https://sealmap.test/facilities/ryuhyo",
+            official_url: "",
+            visits: 2,
+            visited_on: ["2026-03-01", "2026-09-01"],
+          },
+        },
+        {
+          type: "Feature",
+          geometry: null,
+          properties: {
+            slug: "no-location",
+            name: "位置の分からない水族館",
+            prefecture: "北海道",
+            address: "",
+            url: "https://sealmap.test/facilities/no-location",
+            official_url: "",
+            visits: 1,
+            visited_on: ["2026-10-01"],
+          },
+        },
+      ],
+    });
+  });
+
+  it("マイページの、AI に訪問した施設を教えるプロンプトに、訪問履歴と施設の一覧の GeoJSON の URL が入る", async () => {
     const { publicId, cookie } = await login();
     const me = await (await get("/me", cookie)).text();
     const prompt = me.slice(me.indexOf("data-prompt"), me.indexOf("</pre>"));
-    expect(prompt).toContain(`https://sealmap.test/users/${publicId}/visits.json`);
-    expect(prompt).toContain("https://sealmap.test/api/facilities.json");
+    expect(prompt).toContain(`https://sealmap.test/users/${publicId}/visits.geojson`);
+    expect(prompt).toContain("https://sealmap.test/api/facilities.geojson");
   });
 
   it("訪問レポートの投稿者名から、その人のプロフィールに行ける", async () => {
@@ -541,6 +621,7 @@ describe("公開プロフィール", () => {
     for (const id of [banned.publicId, unnamed.publicId, crypto.randomUUID()]) {
       expect((await get(`/users/${id}`)).status).toBe(404);
       expect((await get(`/users/${id}/visits.json`)).status).toBe(404);
+      expect((await get(`/users/${id}/visits.geojson`)).status).toBe(404);
     }
   });
 
@@ -550,6 +631,7 @@ describe("公開プロフィール", () => {
     expect((await get(`/users/${publicId}`)).status).toBe(200);
     expect((await get(`/users/${id}`)).status).toBe(404);
     expect((await get(`/users/${id}/visits.json`)).status).toBe(404);
+    expect((await get(`/users/${id}/visits.geojson`)).status).toBe(404);
   });
 });
 

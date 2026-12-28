@@ -442,6 +442,8 @@ export type PublicVisit = {
   prefecture_code: number;
   address: string;
   official_url: string;
+  lat: number | null;
+  lng: number | null;
 };
 
 /** 公開する訪問履歴。メモと感想は含めない（感想は訪問レポートとして別に公開する） */
@@ -449,6 +451,7 @@ export async function publicVisitsOf(db: D1Database, userId: number): Promise<Pu
   const { results } = await db
     .prepare(
       `SELECT v.visited_on, f.slug AS facility_slug, f.name AS facility_name, f.prefecture_code, f.address, f.official_url,
+              f.lat, f.lng,
               ROW_NUMBER() OVER (PARTITION BY v.facility_id ORDER BY v.visited_on, v.id) AS nth
          FROM visits v JOIN facilities f ON f.id = v.facility_id
         WHERE v.user_id = ?

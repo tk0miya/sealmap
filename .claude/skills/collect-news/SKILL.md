@@ -43,7 +43,7 @@ git fetch origin &&
 
 - `news/*.jsonl` の全行を読み、登録済みの URL を控える（重複を避けるため）
 - レビュー待ちの収集の PR があれば、そこで追加されている URL も登録済みとして扱う（`main` にはまだないので、見落とすと同じ記事を重ねて追記する）。`gh pr list --state open --json number,headRefName` で `claude/collect-news-` に日時が続くブランチの PR を探し、`gh pr diff <番号>` で追加された行を読む
-- `https://sealmap.monochrome.jp/api/facilities.json` を取得し、施設の `slug` と `name` を控える（閉館した施設も含まれる）
+- `https://sealmap.monochrome.jp/api/facilities.geojson` を取得し、各施設（`features[].properties`）の `slug` と `name` を控える（閉館した施設も含まれる）
 - `https://sealmap.monochrome.jp/api/search-index.json` を取得する。`t` が `"s"` のものが個体で、`url` の末尾 `/seals/<id>` が個体の ID、`sub` に種や施設が入っている
 - 種の slug は次の通り
 
@@ -168,7 +168,7 @@ pdftotext '<保存されたパス>' - | sed 's/ //g' | grep -nE 'アザラシ|�
 
 どれも任意。確かなときだけ結びつけ、迷ったら結びつけない。
 
-- **施設**：記事の施設が `facilities.json` にあれば、その `slug`。掲載されていない施設（海外の施設など）は結びつけない。移動のように複数の施設にまたがる話題は、関係する施設すべてに結びつける
+- **施設**：記事の施設が `facilities.geojson` にあれば、その `slug`。掲載されていない施設（海外の施設など）は結びつけない。移動のように複数の施設にまたがる話題は、関係する施設すべてに結びつける
 - **個体**：記事に名前が出ていて、`search-index.json` に同じ名前で、同じ施設（または同じ種で、記事の内容と矛盾しない施設）の個体が 1 頭だけいるとき、その ID。同じ名前の個体が複数いて決められなければ結びつけない
 - **種**：記事に種名が書かれていて、上の表にある種なら、その slug。種は本文の和名で判断する（取得ツールの要約は種名を誤訳することがある）。「アザラシ」としか書かれていなければ結びつけない。施設の飼育種から推測しない
 
@@ -184,7 +184,7 @@ pdftotext '<保存されたパス>' - | sed 's/ //g' | grep -nE 'アザラシ|�
 |---|---|
 | `published_on` | 記事の掲載日（`YYYY-MM-DD`） |
 | `title` | 手順 6 で写したタイトル |
-| `source` | 媒体名。報道機関は一般的な名前（「北海道新聞」「NHK」「共同通信」など）。公式の発信は sealmap の施設名（`facilities.json` の `name`、省略しない）。プレスリリース配信サービスの原本も、発信者の会社名ではなく施設名にする。掲載されていない施設や団体は正式な名前 |
+| `source` | 媒体名。報道機関は一般的な名前（「北海道新聞」「NHK」「共同通信」など）。公式の発信は sealmap の施設名（`facilities.geojson` の `name`、省略しない）。プレスリリース配信サービスの原本も、発信者の会社名ではなく施設名にする。掲載されていない施設や団体は正式な名前 |
 | `url` | 手順 5 で正規化した URL |
 | `facilities` / `seals` / `species` | 結びつける施設の slug・個体の ID・種の slug。なければ空の配列 |
 
